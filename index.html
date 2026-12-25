@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Radio Paddock Liga</title>
+<meta name="description" content="Campeonato de F1 25 entre amigos: parrilla real, ofertas de equipos, panel de piloto, prensa y rivalidades.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+img{max-width:100%}
+[hidden]{display:none!important}
+
+/* Concepto: una columna pensada para móvil. Barra superior fija con marca y pestañas; después bandas apiladas
+   (aviso de bandera, titular de última hora, medidores, "Esta semana"). En pantallas anchas, titular y medidores
+   pasan a dos columnas. Estética de pantalla de cronometraje: tipografía condensada, cifras monoespaciadas,
+   color solo con significado (amarillo = tensión, verde = bien, morado = mejor momento). */
+:root{
+  --bg:#E8ECF1;--surface:#FFFFFF;--surface2:#F1F4F8;--ink:#0F1724;--ink2:#546073;--line:#CCD5DF;
+  --accent:#4B2EE0;--accent-ink:#FFFFFF;--flag:#FFD400;--flag-ink:#17140A;
+  --good:#0B8F4D;--warn:#C98A00;--bad:#D8232A;--bad-ink:#FFFFFF;--fast:#8A3FFC;
+  --a:#1F6FEB;--b:#E04E00;
+  --f-disp:'Barlow Condensed','Arial Narrow',Impact,sans-serif;
+  --f-body:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --f-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0B1019;--surface:#131A26;--surface2:#1A2332;--ink:#E8EEF6;--ink2:#97A5B9;--line:#283345;
+  --accent:#9A89FF;--accent-ink:#0B1019;--flag:#FFD400;--flag-ink:#17140A;
+  --good:#2DD283;--warn:#FFC531;--bad:#FF5A5F;--bad-ink:#1A0405;--fast:#B98DFF;
+  --a:#4C9BFF;--b:#FF8A4C;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0B1019;--surface:#131A26;--surface2:#1A2332;--ink:#E8EEF6;--ink2:#97A5B9;--line:#283345;
+  --accent:#9A89FF;--accent-ink:#0B1019;--flag:#FFD400;--flag-ink:#17140A;
+  --good:#2DD283;--warn:#FFC531;--bad:#FF5A5F;--bad-ink:#1A0405;--fast:#B98DFF;
+  --a:#4C9BFF;--b:#FF8A4C;color-scheme:dark}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--f-body);min-height:100vh;padding-bottom:48px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+h1,h2,h3,h4,p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:980px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.num,.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--ink2)}
+.lbl{font:500 .72rem/1.2 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)}
+
+/* barra superior */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;padding-block:10px 2px}
+.mark{font:800 1.55rem/1 var(--f-disp);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+.mark b{display:inline-block;margin-left:6px;padding:3px 9px 1px;background:var(--flag);color:var(--flag-ink);transform:skewX(-10deg)}
+.league{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 .72rem var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:0 0 auto;padding:10px 10px;font:700 .98rem/1 var(--f-disp);letter-spacing:.05em;text-transform:uppercase;color:var(--ink2);text-decoration:none;border-bottom:3px solid transparent}
+.tabs a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tabs a:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+main{padding-block:16px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+.card h2{font:800 1.5rem/1 var(--f-disp);text-transform:uppercase;letter-spacing:.02em}
+.card h3{font:700 1.3rem/1.05 var(--f-disp);text-transform:uppercase;letter-spacing:.01em;text-wrap:balance}
+.card h4{font:700 .8rem/1.2 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink2);margin-bottom:6px}
+.sec{display:flex;align-items:baseline;gap:10px;margin:8px 0 -4px}
+.sec h2{font:800 1.15rem/1 var(--f-disp);letter-spacing:.08em;text-transform:uppercase}
+.grid2{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:780px){.grid2{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.grid2.eq{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+/* avisos */
+.flag{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:4px;background:var(--flag);color:var(--flag-ink);font:800 1rem/1.1 var(--f-disp);letter-spacing:.07em;text-transform:uppercase}
+.flag.red{background:var(--bad);color:var(--bad-ink)}
+.flag .num{margin-left:auto;font-size:.85rem}
+.note{padding:12px 14px;border:1px dashed var(--line);border-radius:4px;background:var(--surface2);font-size:.95rem}
+.note.warn{border-color:var(--warn)}
+.note b{font-weight:700}
+
+/* titular */
+.hero{display:flex;flex-direction:column;gap:12px}
+.tagline{align-self:flex-start;padding:3px 9px;background:var(--flag);color:var(--flag-ink);font:700 .72rem/1.3 var(--f-mono);letter-spacing:.1em;text-transform:uppercase}
+.h1{font:800 clamp(2.1rem,8.2vw,3.5rem)/.94 var(--f-disp);text-transform:uppercase;letter-spacing:.005em;text-wrap:balance}
+.lead{max-width:62ch;font-size:1.04rem}
+.trow{display:grid;grid-template-columns:6px 3.4ch minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 10px 8px 0;background:var(--surface2);border-radius:3px;overflow:hidden}
+.trow .stripe{align-self:stretch;background:var(--c)}
+.trow .pos{font:700 1rem var(--f-mono)}
+.trow .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 1.15rem/1 var(--f-disp);letter-spacing:.03em;text-transform:uppercase}
+.trow .gr{font:500 .78rem var(--f-mono);color:var(--ink2);white-space:nowrap}
+.trow .pt{font:700 .9rem var(--f-mono);min-width:4ch;text-align:right}
+.up{color:var(--good)}.dn{color:var(--bad)}
+
+/* medidores */
+.meters{display:flex;flex-direction:column;gap:14px}
+.meter .mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.meter .mh .num{font-weight:700;font-size:1.05rem}
+.bar{position:relative;height:12px;margin-block:6px 4px;background:var(--surface2);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c,var(--good))}
+.bar::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(25% - 1px),var(--surface) calc(25% - 1px),var(--surface) 25%,transparent 25%,transparent calc(50% - 1px),var(--surface) calc(50% - 1px),var(--surface) 50%,transparent 50%,transparent calc(75% - 1px),var(--surface) calc(75% - 1px),var(--surface) 75%,transparent 75%)}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .6s}}
+.mw{font-weight:600;font-size:.95rem}
+.score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px 12px;align-items:center}
+.score .big{font:800 3rem/1 var(--f-disp);font-variant-numeric:tabular-nums}
+.score .who{font:700 1.1rem/1.05 var(--f-disp);letter-spacing:.03em;text-transform:uppercase;overflow-wrap:anywhere}
+.score .r{text-align:right}
+.score .sub{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px 12px;align-items:center;font:500 .85rem var(--f-mono);padding-top:6px;border-top:1px solid var(--line)}
+.score .sub span:last-child{text-align:right}
+
+/* noticias */
+.news{display:flex;flex-direction:column;gap:8px}
+.news .k{align-self:flex-start}
+.chip{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:3px;background:var(--surface2);color:var(--ink2);font:500 .7rem/1.4 var(--f-mono);letter-spacing:.1em;text-transform:uppercase}
+.chip.hot{background:var(--flag);border-color:var(--flag);color:var(--flag-ink)}
+.news p{max-width:68ch}
+.q{margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.q p{padding-left:12px;border-left:2px solid var(--line)}
+.q b{font:700 .8rem var(--f-mono);letter-spacing:.06em;text-transform:uppercase;margin-right:6px}
+.newsgrid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:780px){.newsgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* esta semana */
+.week .top2{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;margin:4px 0 12px}
+.week .cols{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.week .cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dil{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seg .lbl{flex:0 0 100%}
+.seg button{min-height:40px;padding:0 12px;border:1px solid var(--line);background:var(--surface2);border-radius:4px;cursor:pointer;font-weight:600}
+.seg button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.opts{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.opts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.opt{display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;padding:12px;border:1px solid var(--line);background:var(--surface2);border-radius:5px;cursor:pointer;min-width:0}
+.opt:hover{border-color:var(--accent)}
+.opt[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.opt:disabled{cursor:not-allowed;opacity:.65}
+.opt strong{font-size:1.02rem}
+.opt small{color:var(--ink2);font-size:.88rem}
+.opt small.lbl{font-size:.7rem}
+.vt{display:flex;gap:6px;flex-wrap:wrap}
+
+/* tablas */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th{font:500 .7rem var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink2);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+tr.me td{background:var(--surface2)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--c,var(--ink2))}
+.chart{width:100%;height:auto;display:block}
+.chart text{fill:var(--ink2);font:500 10px var(--f-mono)}
+.chart .g{stroke:var(--line);stroke-width:1}
+.ln{stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.ln.t{stroke:var(--bad)}.ln.m{stroke:var(--good)}.ln.s{stroke:var(--fast)}
+.pt.t{fill:var(--bad)}.pt.m{fill:var(--good)}.pt.s{fill:var(--fast)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.85rem;margin-top:6px}
+
+/* formularios */
+form,.stack{display:flex;flex-direction:column;gap:14px}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld>span{font:500 .72rem var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+input,select,textarea{width:100%;min-width:0;min-height:44px;padding:9px 12px;background:var(--surface2);border:1px solid var(--line);border-radius:4px}
+textarea{min-height:96px;resize:vertical;font-family:var(--f-mono);font-size:.82rem}
+.row2{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.row3{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:420px){.row3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+fieldset{margin:0;padding:12px;border:1px solid var(--line);border-radius:5px;min-width:0;display:flex;flex-direction:column;gap:12px}
+legend{padding:0 6px;font:700 1.05rem var(--f-disp);letter-spacing:.05em;text-transform:uppercase}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px}
+.chk input{width:20px;min-height:20px;height:20px}
+.btn{min-height:44px;padding:0 20px;border:1px solid transparent;border-radius:4px;background:var(--accent);color:var(--accent-ink);font:700 1rem var(--f-disp);letter-spacing:.07em;text-transform:uppercase;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.danger{background:var(--bad);color:var(--bad-ink)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:.9rem}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+details.card>summary{cursor:pointer;font:800 1.25rem/1.2 var(--f-disp);letter-spacing:.04em;text-transform:uppercase;list-style-position:inside}
+details.card[open]>summary{margin-bottom:12px}
+ol.steps{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+code{font:500 .85em var(--f-mono);background:var(--surface2);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+.flash{position:sticky;top:calc(env(safe-area-inset-top,0px) + 92px);z-index:4}
+.flash .note{box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.empty{padding:28px 16px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+
+/* ---- campeonato ---- */
+.prog{display:flex;gap:6px}
+.prog i{flex:1;height:6px;border-radius:2px;background:var(--line)}
+.prog i.on{background:var(--accent)}
+.pick{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.pick.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pick label{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:5px;background:var(--surface2);cursor:pointer}
+.pick label:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.pick input{width:20px;min-height:20px;height:20px;flex:none;margin:1px 0 0}
+.pick span{min-width:0;overflow-wrap:anywhere}
+fieldset.plain{border:0;padding:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.tcards{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.tcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tcard{display:flex;flex-direction:column;gap:10px;padding:0 0 12px;overflow:hidden}
+.tcard .th{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface2);border-bottom:1px solid var(--line)}
+.tcard .th i{width:6px;align-self:stretch;background:var(--c)}
+.tcard .th h3{font:800 1.3rem/1 var(--f-disp);text-transform:uppercase;letter-spacing:.03em}
+.tcard .th .chip{margin-left:auto}
+.seat{display:flex;flex-direction:column;gap:2px;padding:0 14px}
+.seat b{font:700 1.05rem/1.1 var(--f-disp);text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
+.seat.free b{color:var(--ink2)}
+.seat small{color:var(--ink2);font-size:.88rem}
+.offers{display:flex;flex-direction:column;gap:14px}
+.offer{display:flex;flex-direction:column;gap:10px;padding:0 0 14px;overflow:hidden}
+.offer .th{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface2);border-bottom:1px solid var(--line)}
+.offer .th i{width:6px;align-self:stretch;background:var(--c)}
+.offer .th h3{font:800 1.45rem/1 var(--f-disp);text-transform:uppercase}
+.offer .bd{padding:0 14px;display:flex;flex-direction:column;gap:10px}
+.terms{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0}
+.terms dt{font:500 .72rem/1.6 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.terms dd{margin:0;font-weight:600}
+.pcard{display:flex;flex-direction:column;gap:10px}
+.pcard .pn{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.pcard .pn .big{font:800 2.6rem/1 var(--f-disp);color:var(--accent)}
+.pcard .pn h2{font:800 1.9rem/1 var(--f-disp);text-transform:uppercase;overflow-wrap:anywhere}
+.segbar{display:flex;gap:6px;flex-wrap:wrap}
+.segbar button{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--surface2);border-radius:4px;cursor:pointer;font-weight:600}
+.segbar button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.cmap{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.cmap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.objl{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.objl li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:baseline}
+.objl .t{font:600 .9rem var(--f-mono);white-space:nowrap}
+.tw table.compact td,.tw table.compact th{padding:6px 6px}
+/* ---- panel de piloto ---- */
+.facts{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.facts li{padding-left:12px;border-left:2px solid var(--line);color:var(--ink2)}
+.qb{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.qb:first-of-type{border-top:0;padding-top:0}
+.qt{font-weight:600;overflow-wrap:anywhere}
+.qopts{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.qopt{min-height:44px;padding:10px 12px;text-align:left;border:1px solid var(--line);border-radius:5px;background:var(--surface2);color:var(--ink);font:500 1rem/1.3 var(--f-body);cursor:pointer;overflow-wrap:anywhere}
+.qopt:hover:not(:disabled){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.qopt:disabled{opacity:.55;cursor:not-allowed}
+.qa{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px;border-left:3px solid var(--accent);background:var(--surface2);border-radius:0 5px 5px 0}
+.qa p{margin:0;font-style:italic;overflow-wrap:anywhere}
+.rvrow{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.rvrow:first-of-type{border-top:0}
+.rvnew{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.gteam{display:flex;flex-direction:column;gap:8px}
+
+</style>
+</head>
+<body>
+<div id="shell">
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><div class="mark">Radio<b>Paddock</b></div><div class="league" id="league"></div></div>
+      <nav class="tabs" aria-label="Secciones">
+        <a href="#portada" data-tab="portada">Portada</a>
+        <a href="#noticias" data-tab="noticias">Noticias</a>
+        <a href="#campeonato" data-tab="campeonato">Campeonato</a>
+        <a href="#parrilla" data-tab="parrilla">Parrilla</a>
+        <a href="#piloto" data-tab="piloto">Mi piloto</a>
+        <a href="#gestion" data-tab="gestion">Gestión</a>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap flash" id="flash" role="status" aria-live="polite" hidden></div>
+  <main class="wrap" id="view"><div class="note">Cargando el campeonato…</div></main>
+</div>
+<script src="config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+/* ================= CAPA DE DATOS CON FIREBASE =================
+   Imita a window.claude.use('db') y use('user') para que la web funcione fuera de Claude. */
+(function(){
+window.FB_MODE=true;
+var cfg=window.FIREBASE_CONFIG||{};
+var box=null;
+function css(){if(document.getElementById('fb-css'))return;var s=document.createElement('style');s.id='fb-css';
+  s.textContent='.fbov{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg,#E8ECF1)}'
+  +'.fbov .fbc{width:100%;max-width:420px;padding:22px 18px;border:1px solid var(--line,#CCD5DF);border-radius:6px;background:var(--surface,#fff);color:var(--ink,#0F1724);display:flex;flex-direction:column;gap:12px}'
+  +'.fbov h2{margin:0;font:800 1.7rem/1 var(--f-disp,Impact,sans-serif);text-transform:uppercase}.fbov p{margin:0;overflow-wrap:anywhere}.fbov .fbm{color:var(--ink2,#546073)}.fbov .fbe{color:var(--bad,#C0392B);font-weight:600}'
+  +'.fbov button{min-height:44px;padding:0 20px;border:1px solid transparent;border-radius:4px;background:var(--accent,#4B2EE0);color:var(--accent-ink,#fff);font:700 1rem var(--f-disp,Impact,sans-serif);letter-spacing:.07em;text-transform:uppercase;cursor:pointer}'
+  +'.fbov button.g{background:transparent;color:var(--ink,#0F1724);border-color:var(--line,#CCD5DF)}';
+  document.head.appendChild(s)}
+function card(title,msg,btns,err){css();if(!box){box=document.createElement('div');box.className='fbov';document.body.appendChild(box)}
+  box.innerHTML='';var c=document.createElement('div');c.className='fbc';
+  var h=document.createElement('h2');h.textContent=title;c.appendChild(h);
+  (msg||[]).forEach(function(t){var p=document.createElement('p');p.textContent=t;c.appendChild(p)});
+  if(err){var e=document.createElement('p');e.className='fbe';e.textContent=err;c.appendChild(e)}
+  (btns||[]).forEach(function(b){var x=document.createElement('button');x.type='button';x.textContent=b[0];if(b[2])x.className='g';x.addEventListener('click',b[1]);c.appendChild(x)});
+  box.appendChild(c)}
+function hide(){if(box){box.remove();box=null}}
+var never=new Promise(function(){});
+if(!window.firebase||!window.firebase.initializeApp){card('No se ha podido cargar Firebase',['Comprueba tu conexión y vuelve a abrir la página.']);window.claude={use:function(){return never}};return}
+if(!cfg.apiKey||/^(PEGA|TU_|XXX)/i.test(cfg.apiKey)||!cfg.projectId||/^(PEGA|TU_|XXX)/i.test(cfg.projectId)){
+  card('Falta configurar Firebase',['Abre el archivo config.js del repositorio y pega ahí los valores de tu proyecto de Firebase.']);window.claude={use:function(){return Promise.resolve(null)}};return}
+firebase.initializeApp(cfg);
+var auth=firebase.auth(),fs=firebase.firestore();
+try{fs.settings({ignoreUndefinedProperties:true})}catch(e){}
+var USER=null,readyRes,ready=new Promise(function(r){readyRes=r});
+function authErr(e){var c=e&&e.code||'';
+  if(c==='auth/unauthorized-domain')return 'Este dominio ('+location.hostname+') no está autorizado. En Firebase: Authentication, Configuración, Dominios autorizados, y añádelo.';
+  if(c==='auth/operation-not-allowed')return 'Falta activar Google en Firebase: Authentication, Método de acceso, Google.';
+  if(c==='auth/network-request-failed')return 'Sin conexión. Inténtalo de nuevo.';
+  return 'No se ha podido iniciar sesión'+(c?' ('+c+')':'')+'.'}
+function login(){var p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+  auth.signInWithPopup(p).catch(function(e){var c=e&&e.code||'';
+    if(c==='auth/popup-blocked'||c==='auth/operation-not-supported-in-this-environment'){auth.signInWithRedirect(p);return}
+    if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return;
+    showLogin(authErr(e))})}
+function showLogin(err){card('Radio Paddock',['Entra con tu cuenta de Google para ver y jugar el campeonato.'],[['Entrar con Google',login]],err)}
+function signOut(){return auth.signOut().then(function(){location.reload()})}
+function denied(){card('Sin acceso',['La cuenta '+(USER&&USER.email||'')+' no tiene acceso a esta liga.','Pide al organizador que añada tu correo en las reglas de Firebase, o entra con otra cuenta.'],[['Cambiar de cuenta',signOut]])}
+function fail(e){if(e&&e.code==='permission-denied')denied()}
+try{auth.getRedirectResult().catch(function(e){showLogin(authErr(e))})}catch(e){}
+auth.onAuthStateChanged(function(u){
+  if(!u){USER=null;showLogin();return}
+  USER=u;window.fbSession={email:u.email||'',name:u.displayName||'',signOut:signOut};hide();readyRes(u)});
+var snapDoc=function(s){return {id:s.id,exists:s.exists,data:function(){return s.data()},metadata:s.metadata}};
+var DB={
+  doc:function(path){var ref=fs.doc(path);return {
+    get:function(){return ref.get().then(snapDoc)},
+    set:function(d){return ref.set(d)},
+    update:function(d){return ref.update(d)},
+    delete:function(){return ref.delete()},
+    onSnapshot:function(next,err){return ref.onSnapshot(function(s){next(snapDoc(s))},function(e){fail(e);if(err)err(e)})}}},
+  collection:function(path){var c=fs.collection(path);return {
+    onSnapshot:function(next,err){return c.onSnapshot(function(q){next({docs:q.docs.map(snapDoc)})},function(e){fail(e);if(err)err(e)})}}},
+  transact:function(path,fn){var ref=fs.doc(path);
+    return fs.runTransaction(function(tx){return tx.get(ref).then(function(s){var r=fn(s.exists?s.data():null)||{};if(r.write)tx.set(ref,r.write);return r})})}};
+var USERAPI={id:function(){return Promise.resolve(USER.uid)},can:function(){return Promise.resolve(true)}};
+window.claude={use:function(n){if(n==='db')return ready.then(function(){return DB});if(n==='user')return ready.then(function(){return USERAPI});return Promise.resolve(null)}};
+})();
+
+</script>
+<script>
+var TRACKS={0:'Australia',1:'Francia (Paul Ricard)',2:'China',3:'Bahréin',4:'España',5:'Mónaco',6:'Canadá',7:'Gran Bretaña',8:'Alemania (Hockenheim)',9:'Hungría',10:'Bélgica',11:'Italia',12:'Singapur',13:'Japón',14:'Abu Dabi',15:'Estados Unidos',16:'Brasil',17:'Austria',18:'Rusia',19:'México',20:'Azerbaiyán',21:'Bahréin (corto)',22:'Gran Bretaña (corto)',23:'Estados Unidos (corto)',24:'Japón (corto)',25:'Vietnam',26:'Países Bajos',27:'Emilia-Romaña (Imola)',28:'Portugal',29:'Arabia Saudí',30:'Miami',31:'Las Vegas',32:'Catar',39:'Gran Bretaña (inverso)',40:'Austria (inverso)',41:'Países Bajos (inverso)'};
+var TEAMS={0:'Mercedes',1:'Ferrari',2:'Red Bull',3:'Williams',4:'Aston Martin',5:'Alpine',6:'Racing Bulls',7:'Haas',8:'McLaren',9:'Sauber',900:'Escudería Demo'};
+var CAL=[0,2,13,3,29,30,27,5,4,6,17,7,10,9,26,11,20,12,15,19,16,31,32,14];
+var PTS=[25,18,15,12,10,8,6,4,2,1];
+var trackName=function(id){return TRACKS[id]||('circuito '+id)};
+var gpName=function(id){return 'GP de '+trackName(id)};
+var teamName=function(id){return TEAMS[id]||('Equipo '+id)};
+var clamp=function(v){return Math.max(0,Math.min(100,Math.round(v)))};
+function nice(s){s=String(s==null?'':s).trim();if(s&&s===s.toUpperCase())s=s.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu,function(m,p,c){return p+c.toUpperCase()});return s}
+function fmtMs(ms){if(!ms)return '';var m=Math.floor(ms/60000),s=((ms%60000)/1000).toFixed(3);return m+':'+(s.length<6?'0':'')+s}
+function plural(n,a,b){return n===1?a:b}
+function rngFrom(str){var h=1779033703^str.length,i;for(i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}
+  h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);var a=(h^=h>>>16)>>>0;
+  return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pick(rng,arr){return arr[Math.floor(rng()*arr.length)]}
+function fill(t,v){return String(t).replace(/\{(\w+)\}/g,function(m,k){return v[k]!==undefined?v[k]:m})}
+function shuffleIdx(n,seed){var r=rngFrom('ord:'+seed),a=[],i,j,t;for(i=0;i<n;i++)a.push(i);for(i=n-1;i>0;i--){j=Math.floor(r()*(i+1));t=a[i];a[i]=a[j];a[j]=t}return a}
+
+
+function decodeCode(text){
+  var mm=/F1C1\.([A-Za-z0-9_-]+)/.exec(String(text||''));
+  if(!mm)throw new Error('El código debe empezar por F1C1. Copiadlo entero desde el puente.');
+  var t=mm[1].replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';
+  var bin;try{bin=atob(t)}catch(e){throw new Error('El código está incompleto o tiene caracteres de más. Copiadlo otra vez.')}
+  var obj;try{obj=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,function(ch){return ch.charCodeAt(0)})))}catch(e){throw new Error('No se puede leer el código. ¿Está completo?')}
+  if(!obj||obj.v!==1||!Array.isArray(obj.cls)||!obj.cls.length)throw new Error('Este código no trae clasificación.');
+  obj.sid=String(obj.sid||'');return obj}
+
+/* ================= MOTOR DEL CAMPEONATO ================= */
+var ORIGINS=[['f2campeon','Campeón de F2',5],['f2top','Entre los cinco primeros de F2',4.2],['f2','Pelotón de F2',3.3],['f3campeon','Campeón de F3',3.8],['f3','F3',2.8],['regional','Fórmula Regional o F4',2],['karting','Salto directo desde el karting',1.4],['otra','Otra categoría (IndyCar, WEC, Fórmula E…)',3],['reserva','Piloto reserva y de simulador',2.5]];
+var EXPS=[['novato','Novato en F1',0],['medio','De una a tres temporadas',.6],['veterano','Veterano',1.2]];
+var LEVELS=[['casual','Casual: juego por diversión',0],['medio','Medio: me defiendo',1.2],['bueno','Bueno: suelo ir arriba',2.4],['muy','Muy bueno: voy a ganar',3.6]];
+var BACKINGS=[['ninguno','Ninguno'],['medio','Moderado'],['fuerte','Fuerte: traigo dinero al equipo']];
+var STYLES=[['ataque','Atacante: adelanta en cuanto ve un hueco'],['preciso','Preciso: limpio y constante'],['neumaticos','Cuidador de neumáticos: gestiona el ritmo'],['clasif','Rey de la clasificación: una vuelta perfecta'],['remontador','Remontador: lo da todo desde atrás'],['lluvia','Especialista en lluvia'],['estratega','Estratega: lee la carrera']];
+var TRAITS=[['clasif','Clasificación'],['salida','Salidas'],['lluvia','Lluvia'],['adelanta','Adelantamientos'],['neum','Neumáticos'],['const','Constancia'],['presion','Bajo presión'],['defensa','Defensa']];
+var PERSONAS=[['carismatico','Carismático'],['reservado','Reservado'],['polemico','Polémico']];
+var GOALS=[['titulo','Ser campeón'],['victorias','Ganar carreras'],['grande','Llegar a un equipo grande'],['estable','Estabilidad y crecer poco a poco'],['diversion','Pasarlo bien']];
+var NATS=['España','Argentina','México','Colombia','Chile','Perú','Venezuela','Uruguay','Brasil','Portugal','Italia','Francia','Alemania','Reino Unido','Países Bajos','Estados Unidos','Japón','Otra'];
+function lab(list,key){var r=list.filter(function(x){return x[0]===key})[0];return r?r[1]:''}
+var ROLES={ref:'Piloto referencia',tit:'Piloto titular',dev:'Piloto de desarrollo'};
+var TI={
+ 8:{tier:1,like:['preciso','neumaticos'],img:'serio',note:'Proyecto sólido y ordenado, con la exigencia de pelear arriba.'},
+ 1:{tier:1,like:['clasif','ataque'],img:'pasion',note:'Presión enorme y una afición que lo vive todo con intensidad.'},
+ 2:{tier:1,like:['ataque','remontador'],img:'duro',note:'Ambiente competitivo: aquí se premia al que da la cara en pista.'},
+ 0:{tier:1,like:['estratega','preciso'],img:'serio',note:'Estructura de élite, mucha disciplina y atención a la imagen.'},
+ 3:{tier:2,like:['estratega','neumaticos'],img:'familiar',note:'Equipo con historia en pleno crecimiento y ambiente cercano.'},
+ 4:{tier:2,like:['clasif','estratega'],img:'ambicioso',note:'Instalaciones nuevas y ganas de dar el salto a la zona noble.'},
+ 6:{tier:2,like:['remontador','ataque'],img:'joven',note:'Cantera de talento: dan oportunidades al que llega con hambre.'},
+ 7:{tier:3,like:['neumaticos','remontador'],img:'familiar',note:'Equipo pequeño y directo, con libertad para quien aporta.'},
+ 5:{tier:3,like:['lluvia','ataque'],img:'reconstruccion',note:'Proyecto en reconstrucción con margen para brillar.'},
+ 9:{tier:3,like:['preciso','lluvia'],img:'transicion',note:'Equipo en transición: tiempo para crecer sin tanta presión.'}};
+var SIS={2:[6],6:[2],1:[7,9],7:[1],9:[1],0:[3,4],3:[0],4:[0]};
+var PFIT={carismatico:{pasion:1,serio:.6},reservado:{serio:.8,familiar:.8,transicion:.6},polemico:{duro:1,joven:.6,reconstruccion:.6,serio:-.8}};
+var GFIT={titulo:[0,.8,0,0],grande:[0,.8,0,0],estable:[0,0,.8,.8],victorias:[0,.4,.4,0],diversion:[0,0,0,.6]};
+var TEAM_COL={0:'#27B8A0',1:'#E8002D',2:'#3671C6',3:'#3B9BE0',4:'#229971',5:'#E0589A',6:'#5879E8',7:'#8A9097',8:'#FF8000',9:'#3FB83F'};
+var TIER_OBJ=['','Puestos de cabeza (el 25 % de arriba)','Mitad alta de la parrilla','No acabar en el fondo (el 70 % de arriba)'];
+var TIER_PRES=['','Alta','Media','Baja'];
+var FRAC=[0,.25,.5,.7];
+function computePts(pos,st){return st==='F'&&pos>=1&&pos<=10?PTS[pos-1]:0}
+function listEs(a){return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' y '+a[a.length-1]}
+function meritOf(p){var o=ORIGINS.filter(function(x){return x[0]===p.origin})[0],l=LEVELS.filter(function(x){return x[0]===p.level})[0],e=EXPS.filter(function(x){return x[0]===p.exp})[0];
+  return (o?o[2]:2)+(l?l[2]:1)+(e?e[2]:0)+.3*Math.min(2,(p.str||[]).length)}
+function fitFor(p,team,rng){var t=TI[team],b={},tg=[0,8,5.8,3.8][t.tier],merit=meritOf(p),k;
+  b.academy=String(p.academy)===String(team)?4:0;
+  b.sister=((SIS[p.academy]||[]).indexOf(team)>=0)?1.5:0;
+  b.backing=p.backing==='fuerte'?[0,0,1.2,2.6][t.tier]:p.backing==='medio'?[0,0,.6,1.2][t.tier]:0;
+  b.style=t.like.indexOf(p.style)>=0?1.2:0;
+  b.dream=(p.dream!==''&&p.dream!=null&&String(p.dream)===String(team))?1.5:0;
+  b.persona=(PFIT[p.persona]||{})[t.img]||0;
+  b.goal=(GFIT[p.goal]||[0,0,0,0])[t.tier];
+  var fit=5-(merit<tg?(tg-merit)*1.1:(merit-tg)*.5);for(k in b)fit+=b[k];fit+=(rng()-.5)*1.6;
+  var why='merit',best=.9;['academy','sister','backing','style','dream'].forEach(function(q){if(b[q]>best){best=b[q];why=q}});
+  return {team:team,tier:t.tier,fit:fit,why:why}}
+function genOffers(p,seed,uid,rev,full){
+  var rng=rngFrom(seed+':o:'+uid+':'+(rev||0)),list=[],t;
+  for(t=0;t<=9;t++){if(full&&full[t])continue;list.push(fitFor(p,t,rng))}
+  list.sort(function(a,b){return b.fit-a.fit});
+  var pool=list.filter(function(x){return x.fit>=1});if(pool.length<3)pool=list.slice(0,3);
+  var out=[];if(pool.length){out.push(pool[0]);
+    var o2=pool.filter(function(x){return x.tier!==pool[0].tier&&out.indexOf(x)<0})[0];if(o2)out.push(o2);
+    pool.forEach(function(x){if(out.length<3&&out.indexOf(x)<0)out.push(x)})}
+  out.sort(function(a,b){return b.fit-a.fit});
+  return out.map(function(x){return {team:x.team,why:x.why,role:x.fit>=6.5?'ref':x.fit<2.5?'dev':'tit',fit:Math.round(x.fit*10)/10}})}
+function offerText(o,p){var tn=teamName(o.team),m={
+  academy:'Te conocemos de la academia y queremos que des el salto con nosotros.',
+  sister:'Venimos de la misma familia de equipos y confiamos en tu progresión.',
+  backing:'Tu respaldo encaja con nuestro proyecto y creemos que puedes aportar mucho dentro y fuera de la pista.',
+  style:'Tu estilo ('+lab(STYLES,p.style).split(':')[0].toLowerCase()+') es justo lo que necesita nuestro coche.',
+  dream:'Sabemos que '+tn+' es tu equipo soñado. Aquí tienes tu oportunidad.',
+  merit:'Tu trayectoria ('+lab(ORIGINS,p.origin).toLowerCase()+') nos ha convencido.'};
+  var t=TI[o.team];return {why:m[o.why]||m.merit,note:t.note,terms:[['Rol',ROLES[o.role]||ROLES.tit],['Objetivo',TIER_OBJ[t.tier]],['Presión',TIER_PRES[t.tier]]]}}
+function teamsFull(seatsByTeam){var f={},t;for(t=0;t<=9;t++)if((seatsByTeam[t]||[]).length>=2)f[t]=true;return f}
+
+/* ---- clasificación ---- */
+function champStandings(players,races){
+  var byUid={},D={},C={};players.forEach(function(p){byUid[p.uid]=p});
+  races.forEach(function(r){r.rows.forEach(function(row){
+    var u=r.map&&r.map[row[8]];u=(u&&byUid[u])?u:null;
+    var key=u?'u:'+u:(row[7]?'h:':'a:')+String(row[1]).toLowerCase();
+    var d=D[key]||(D[key]={key:key,uid:u,name:u?byUid[u].name:nice(row[1]),human:!!row[7],pts:0,wins:0,pods:0,n:0,team:-1});
+    d.pts+=row[4];d.n++;d.team=row[2];if(row[5]==='F'&&row[0]===1)d.wins++;if(row[5]==='F'&&row[0]<=3)d.pods++;
+    if(row[2]>=0){var c=C[row[2]]||(C[row[2]]={team:row[2],name:teamName(row[2]),pts:0});c.pts+=row[4]}})});
+  var cmp=function(a,b){return b.pts-a.pts||b.wins-a.wins||b.pods-a.pods||String(a.name).localeCompare(String(b.name),'es')};
+  return {drivers:Object.keys(D).map(function(k){return D[k]}).sort(cmp),teams:Object.keys(C).map(function(k){return C[k]}).sort(function(a,b){return b.pts-a.pts||a.name.localeCompare(b.name,'es')})}}
+
+/* ---- textos ---- */
+var CH={
+ win:[['{W} gana en el {GP}','{W} ({team}) cruzó la meta en primer lugar.'],['{GP} tiene dueño: {W}','Carrera redonda de {W}, que mandó cuando importaba.'],['Victoria de {W} en el {GP}','El box de {team} lo celebra a lo grande.']],
+ podium:[['{X} sube al podio en el {GP}','{X} ({team}) fue P{px} en una carrera que ganó {W}.'],['Cajón para {X} en el {GP}','Gran carrera de {X} ({team}), P{px}. Ganó {W}.']],
+ points:[['{X} puntúa en el {GP}','El mejor de la liga fue {X} ({team}), P{px}. Ganó {W}.'],['Carrera de oficio para {X} en el {GP}','P{px} para {X} ({team}). Ganó {W}.']],
+ out:[['{GP} sin sonrisas en la liga','El mejor de la liga fue {X} ({team}), P{px}. Ganó {W}.'],['Día para olvidar en el {GP}','Ningún piloto de la liga estuvo a la altura. Ganó {W}.']],
+ dnf:[['Carnicería en el {GP}: nadie de la liga ve la meta','Todos los pilotos de la liga se quedaron en el camino. Ganó {W}.']]};
+var QP={
+ carismatico:{win:['Qué noche. Gracias a todos los que han trabajado para esto; hoy se disfruta.','Os dije que volveríamos a lo más alto. Aquí estamos, con la copa en las manos.'],
+  podium:['Un podio con esta afición es un regalo. Mañana vamos a por el escalón de arriba.','Muy contento: el coche respondió y el equipo lo dio todo.'],
+  points:['Puntos importantes. Sonrío porque el equipo se lo merece.','No fue perfecto, pero sumamos. Con buen ánimo se corre mejor.'],
+  out:['Ha sido un día complicado, pero ya estoy pensando en la próxima.','Toca analizar y volver con más ganas.'],
+  dnf:['Qué mala suerte. Levantamos la cabeza y a seguir.','Lo siento por el equipo, merecían algo mejor hoy.'],
+  coll:['Un toque de carrera. Sin rencores, pero con memoria.']},
+ reservado:{win:['Buen trabajo del equipo. Seguimos concentrados.','Estoy contento. Ahora, a preparar la siguiente.'],
+  podium:['Resultado positivo. Hay cosas que mejorar.','Un buen día. Poco más que añadir.'],
+  points:['Sumamos. Hay que seguir trabajando.','Carrera correcta. Nada más.'],
+  out:['No ha salido como esperaba. Lo analizaré con el equipo.','Prefiero no hablar de más. Hay que revisar los datos.'],
+  dnf:['Una carrera que no quería. Lo hablaremos dentro.','Sin comentarios por ahora.'],
+  coll:['Lo veremos con el equipo.']},
+ polemico:{win:['Algunos decían que no podía. Ya tenéis la respuesta en el marcador.','Ganar así os recordará que esto no se regala.'],
+  podium:['El podio está bien, pero merecíamos más y alguien lo sabe.','Me han cerrado la puerta un par de veces. Aun así, aquí estoy.'],
+  points:['Podría haber sido mucho más si me hubieran dejado correr.','Puntos, sí. Pero conmigo se juega duro, y lo saben.'],
+  out:['Así no se hacen las cosas en esta parrilla, y lo voy a decir.','Estoy lejos de lo que valgo. Que cada uno mire lo suyo.'],
+  dnf:['Esto no ha sido un accidente. Quiero que se revise.','Que cada cual asuma lo que hizo hoy en pista.'],
+  coll:['Si hay contacto, que cada uno asuma lo suyo. Yo corrí limpio.']}};
+var PADH=[['{A} y {B}: la rivalidad ya es noticia','Fuentes del paddock hablan de miradas cruzadas en el briefing y de un silencio incómodo cuando coinciden en el box. La tensión entre los dos va a más.'],['Guerra fría entre {A} y {B}','Desde hace varias carreras apenas se cruzan palabra. En la sala de prensa nadie quiere ser el primero en comentarlo.']];
+var PADM=[['Ambiente cargado en {team}','{A} y {B} comparten garaje y, de momento, poco más. Desde el equipo piden calma.'],['{team}: compañeros, pero no amigos','Dos coches, un mismo garaje y demasiadas pullas. El jefe de equipo ha pedido que se hable dentro.']];
+var PADN=[['Rumor de mejoras','Los ingenieros hablan de un paquete de piezas que podría llegar pronto. Nadie quiere dar fechas.'],['Visita sorpresa de un directivo','Un directivo se pasó por el paddock y se fue con la libreta llena. Se desconoce el motivo.'],['El simulador no da tregua','Varios equipos pasaron la noche en el simulador. Salieron con ojeras y varias ideas de puesta a punto.'],['Se habla de cambios en el calendario','Circulan rumores sobre ajustes de última hora en el próximo fin de semana. Nadie lo confirma.']];
+function bucketOf(p,cars){return p.st!=='F'?'dnf':p.pos===1?'win':p.pos<=3?'podium':(p.pts>0||p.pos<=Math.ceil(cars/2))?'points':'out'}
+
+function champNews(c){
+  var out=[],r=c.r,P=c.P,rng=c.rng,gp=c.gp,nm=function(u){return c.by[u].name};
+  var rowName=function(row){var u=r.map&&r.map[row[8]];return (u&&c.by[u])?c.by[u].name:nice(row[1])};
+  var W=r.rows.filter(function(x){return x[5]==='F'&&x[0]===1})[0]||r.rows[0];
+  var Wn=W?rowName(W):'—',Wt=W?teamName(W[2]):'';
+  var best=P.filter(function(p){return p.st==='F'})[0];
+  var res='Resultados de la liga: '+listEs(P.map(function(p){return nm(p.uid)+(p.st==='F'?' P'+p.pos:' (abandonó)')}))+'.';
+  if(P.length){
+    var key=!best?'dnf':(best.pos===1?'win':best.pos<=3?'podium':(best.pts>0||best.pos<=Math.ceil(c.cars/2))?'points':'out');
+    var hp=pick(rng,CH[key]);
+    var v={W:Wn,GP:gp,team:best?teamName(best.team):Wt,X:best?nm(best.uid):'',px:best?best.pos:0};
+    out.push({k:'cronica',title:fill(hp[0],v),body:fill(hp[1],v)+(key==='win'&&best.grid>0?' Salía P'+best.grid+'.':'')+' '+res})}
+  /* duelo */
+  var h=c.hot;
+  if(h){var A=nm(h.a),B=nm(h.b),ahead=(h.pa.st==='F'&&(h.pb.st!=='F'||h.pa.pos<h.pb.pos))?A:(h.pb.st==='F'?B:A);
+    if(h.coll>0)out.push({k:'duelo',hot:h.heat>=70,title:'Toque entre '+A+' y '+B+' en '+gp,body:A+' y '+B+' se tocaron '+h.coll+' '+plural(h.coll,'vez','veces')+'. '+ahead+' terminó por delante. La rivalidad sube a '+h.heat+'/100.'});
+    else if(h.ovt>=2)out.push({k:'duelo',hot:h.heat>=70,title:A+' y '+B+' se pelean la posición en '+gp,body:'Se adelantaron '+h.ovt+' veces. '+ahead+' acabó por delante. Rivalidad: '+h.heat+'/100.'});
+    else if(h.heat>=45)out.push({k:'duelo',hot:h.heat>=70,title:'Rivalidad al límite: '+A+' contra '+B,body:'Otra carrera pegados el uno al otro. '+ahead+' sale ganando esta vez. Rivalidad: '+h.heat+'/100.'})}
+  /* duelos declarados contra pilotos de la parrilla */
+  (c.decl||[]).filter(function(d){return String(d.t).indexOf('ai:')===0}).slice(0,1).forEach(function(d){var A=nm(d.a),R=String(d.t).slice(3);
+    var t=d.ahead>0?A+' se impone a '+R+' en '+gp:d.ahead<0?R+' acaba por delante de '+A+' en '+gp:A+' y '+R+' no se miden en '+gp;
+    out.push({k:'duelo',hot:d.heat>=70,title:t,body:'Marcador de la rivalidad declarada: '+A+' '+d.w+' – '+d.l+' '+R+'. Rivalidad: '+d.heat+'/100.'})});
+  /* rueda de prensa */
+  if(P.length){var sel=[],add=function(p){if(p&&sel.indexOf(p)<0)sel.push(p)};
+    P.forEach(function(p){if((p.q||[]).some(function(q){return q.ans!==undefined}))add(p)});
+    add(P.filter(function(p){return p.st==='F'&&p.pos===1})[0]);add(best);
+    add(P.filter(function(p){return p.st!=='F'})[0]);add(P[P.length-1]);
+    var qs=sel.slice(0,3).map(function(p){var per=c.by[p.uid].p&&c.by[p.uid].p.persona||'reservado',pool=QP[per]||QP.reservado,bk=bucketOf(p,c.cars),inColl=c.collU[p.uid];
+      var gen=pick(rng,(inColl&&pool.coll&&bk!=='win')?pool.coll:pool[bk]);
+      var an=(p.q||[]).filter(function(q){return q.ans!==undefined}).map(function(q){return q.opts[q.ans].quote});
+      return {who:nm(p.uid),slot:null,text:an.length?an.slice(0,2).join(' '):gen}});
+    out.push({k:'rueda',title:'Rueda de prensa tras '+gp,quotes:qs})}
+  /* paddock */
+  var pad=[];
+  var topK=null;Object.keys(c.heat||{}).forEach(function(k){var s=k.split('|');if(!c.by[s[0]]||!c.by[s[1]])return;if(!topK||c.heat[k]>c.heat[topK])topK=k});
+  c.topHeat=topK&&c.heat[topK]>0?{a:topK.split('|')[0],b:topK.split('|')[1],heat:c.heat[topK]}:null;
+  if(c.topHeat&&c.topHeat.heat>=60){var t1=pick(rng,PADH);pad.push({title:fill(t1[0],{A:nm(c.topHeat.a),B:nm(c.topHeat.b)}),body:t1[1],hot:true})}
+  if(c.mates){var t2=pick(rng,PADM);pad.push({title:fill(t2[0],{team:teamName(c.mates.team)}),body:fill(t2[1],{A:nm(c.mates.a),B:nm(c.mates.b)}),hot:c.mates.heat>=70})}
+  P.forEach(function(p){var pl=c.by[p.uid].p||{};
+    if(pad.length<2&&pl.academy&&String(pl.academy)!==String(p.team)&&c.conf[p.uid]>=60&&p.st==='F'&&p.pos<=Math.ceil(c.cars/3)&&rng()<.5)
+      pad.push({title:'La academia '+teamName(+pl.academy)+' sigue de cerca a '+nm(p.uid),body:'Desde allí aseguran seguir su evolución con interés. En '+teamName(p.team)+' prefieren no mover ficha.'})});
+  var low=P.filter(function(p){return c.conf[p.uid]<=30})[0];
+  if(pad.length<2&&low)pad.push({title:'Se agota la paciencia en '+teamName(low.team),body:'Fuentes del equipo admiten que los resultados de '+nm(low.uid)+' no son los esperados. Habrá reunión antes del próximo GP.'});
+  if(!pad.length){var t3=pick(rng,PADN);pad.push({title:t3[0],body:t3[1]})}
+  pad.slice(0,2).forEach(function(x){out.push({k:'paddock',title:x.title,body:x.body,hot:x.hot})});
+  /* mercado */
+  var mk=[];
+  P.forEach(function(p){var X=nm(p.uid),tn=teamName(p.team),tier=(TI[p.team]||{tier:2}).tier,kind=null,item=null;
+    if(c.streak[p.uid]>=2&&tier>1){kind='s';item={title:'Equipos de arriba preguntan por '+X,body:'Tras '+c.streak[p.uid]+' victorias seguidas, el teléfono no para de sonar. En '+tn+' se hacen los sordos.'}}
+    else if(c.conf[p.uid]>=88){kind='r';item={title:tn+' quiere renovar a '+X,body:'Hay contrato sobre la mesa para seguir juntos. En el garaje lo ven como una apuesta segura.'}}
+    else if(c.conf[p.uid]<=22){kind='d';item={title:tn+' se plantea cambios en su alineación',body:X+' no convence y el equipo ya mira alternativas. La decisión se tomaría en las próximas carreras.'}}
+    else if(c.drought[p.uid]===3){kind='x';item={title:X+' lleva 3 carreras sin puntuar',body:'En el box crece la impaciencia y no faltan quienes piden un cambio de rumbo.'}}
+    if(item){var key=p.uid+kind,last=c.mktLast[key];if(last===undefined||c.n-last>=3){mk.push(item);c.mktLast[key]=c.n}}});
+  mk.slice(0,2).forEach(function(x){out.push({k:'mercado',title:x.title,body:x.body})});
+  /* campeonato */
+  var sp=c.sp;
+  if(sp.length>=2){var L1=sp[0],S2=sp[1],gap=L1.pts-S2.pts,pg=c.prevGap;
+    if(c.prevLeader&&c.prevLeader!==L1.uid)out.push({k:'campeonato',hot:true,title:L1.name+' toma el mando del campeonato',body:'Con '+L1.pts+' puntos, supera a '+S2.name+' ('+gap+' de ventaja).'});
+    else if(!c.prevLeader)out.push({k:'campeonato',title:L1.name+' lidera el campeonato',body:L1.pts+' puntos, '+gap+' más que '+S2.name+'.'});
+    else if(pg!==null&&gap>pg)out.push({k:'campeonato',title:L1.name+' amplía su ventaja',body:'Ahora son '+gap+' puntos sobre '+S2.name+' ('+L1.pts+' contra '+S2.pts+').'});
+    else if(pg!==null&&gap<pg)out.push({k:'campeonato',title:S2.name+' recorta distancias',body:'Se queda a '+gap+' puntos de '+L1.name+' ('+S2.pts+' contra '+L1.pts+').'});
+    else out.push({k:'campeonato',title:'El campeonato sigue igual',body:L1.name+' manda con '+L1.pts+' puntos; '+S2.name+' a '+gap+'.'})}
+  else if(sp.length===1)out.push({k:'campeonato',title:sp[0].name+' lidera el campeonato',body:sp[0].pts+' puntos.'});
+  return out}
+
+
+/* ---- parrilla real ---- */
+var REAL_GRID={0:['George Russell','Kimi Antonelli'],1:['Charles Leclerc','Lewis Hamilton'],2:['Max Verstappen','Yuki Tsunoda'],3:['Alexander Albon','Carlos Sainz'],4:['Fernando Alonso','Lance Stroll'],5:['Pierre Gasly','Franco Colapinto'],6:['Isack Hadjar','Liam Lawson'],7:['Esteban Ocon','Oliver Bearman'],8:['Lando Norris','Oscar Piastri'],9:['Nico Hülkenberg','Gabriel Bortoleto']};
+function gridOf(L){var g={},t,o=(L&&L.grid)||{};for(t=0;t<=9;t++){var a=o[t]||o[String(t)];g[t]=(Array.isArray(a)&&a.length===2&&a[0]&&a[1])?[String(a[0]),String(a[1])]:REAL_GRID[t]}return g}
+function normName(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
+function surKey(name){var p=normName(name).split(' ');return p[p.length-1]||''}
+function rowIsAi(row,aiName){var k=surKey(aiName);return !row[7]&&!!k&&normName(row[1]).indexOf(k)>=0}
+function pk(a,b){return a<b?a+'|'+b:b+'|'+a}
+function rk(uid,t){return String(t).indexOf('ai:')===0?uid+'|'+t:pk(uid,t)}
+function slug(s){return normName(s).replace(/ /g,'_')||'x'}
+
+/* ---- prensa ---- */
+var METER_W={t:['Calma','Roce','Tenso','Explosivo','Al límite'],m:['Por los suelos','Baja','Estable','Alta','Eufórica'],c:['En la cuerda floja','Con dudas','Estable','Respaldado','Intocable'],f:['Desconocido','Conocido','Popular','Estrella','Ídolo']};
+function meterWord(k,v){return METER_W[k][Math.min(4,Math.floor(v/20))]}
+var QR={
+ win:{q:'Has ganado en el {GP}. ¿A quién dedicas la victoria?',o:[['Al equipo, que no ha parado de trabajar','Esta victoria es de todo el equipo; sin ellos no hay nada.',[-2,4,2,2]],['Es solo el principio: voy a por el título','Esto es solo el principio. Voy a por el campeonato.',[2,1,4,1]],['A los que dudaban de mí','A los que decían que no podía: aquí estoy.',[5,-1,5,0]]]},
+ podium:{q:'Podio en el {GP}, aunque no ha sido la victoria. ¿Cómo lo valoras?',o:[['Muy contento: es un gran resultado','Muy contento. Un podio siempre se disfruta.',[-2,3,1,2]],['Quería más: había ritmo para ganar','Había ritmo para ganar y me quedo con esa sensación.',[3,0,2,1]],['La estrategia nos ha costado la victoria','Con otra estrategia, hoy hablaríamos de una victoria.',[4,-4,1,-2]]]},
+ points:{q:'Sumas puntos en el {GP}, pero lejos de los primeros. ¿Qué falta?',o:[['Más ritmo en carrera; ya trabajamos en ello','Nos falta ritmo de carrera, pero el equipo ya está en ello.',[-1,2,0,2]],['Mejorar en clasificación','Tenemos que mejorar en clasificación: ahí empieza todo.',[0,1,1,1]],['Un coche mejor: así es difícil','Con este coche es difícil dar más. Hace falta un salto.',[3,-4,2,-2]]]},
+ out:{q:'Te quedas sin puntos en el {GP}. ¿Qué ha fallado?',o:[['Asumo mi parte; toca mejorar','Asumo mi parte. Hay que mejorar y lo haremos.',[-2,2,0,2]],['El coche no respondía como esperaba','El coche no respondía como esperaba; hay que revisarlo.',[2,-2,0,0]],['Prefiero no hablar de ello','Prefiero no hablar. Mejor mirar a la próxima.',[1,-1,-1,-1]]]},
+ dnf:{q:'Abandonas en el {GP}. ¿Qué ha ocurrido?',o:[['Cosas de carreras: toca levantar la cabeza','Son cosas de carreras. Levantamos la cabeza y a seguir.',[-2,3,1,1]],['Un error mío: lo asumo','Ha sido un error mío y lo asumo.',[1,2,0,0]],['No ha sido culpa mía','Esta vez no ha sido culpa mía, y lo sabéis.',[4,-3,1,-3]]]}};
+var QT={
+ over:{q:'{team} rinde por encima de lo esperado. ¿Qué le pides ahora al equipo?',o:[['Gracias, y a seguir así','Gracias a todos. Si seguimos así, seguiremos sumando.',[-2,4,1,2]],['Que no se relajen: hay que mejorar ya','No podemos relajarnos: hay que mejorar el coche ya.',[2,-1,2,1]],['Con este ritmo, peleamos por todo','Con este ritmo podemos pelear por todo.',[1,2,3,0]]]},
+ under:{q:'{team} está por debajo de lo esperado. ¿Qué le dices al equipo?',o:[['Unidad: se arregla trabajando juntos','Esto se arregla trabajando juntos. Aquí nadie se rinde.',[-2,3,0,1]],['Hace falta más ritmo de desarrollo','Necesitamos más ritmo de desarrollo si queremos mejorar.',[2,-2,1,0]],['Si no mejora, miraré otras opciones','Si no mejora la situación, tendré que mirar otras opciones.',[4,-6,2,-4]]]},
+ mateL:{q:'{mate} te ha ganado en el {GP}. ¿Cómo llevas el duelo con tu compañero?',o:[['Tuvo mejor ritmo: aprendo de ello','{mate} ha tenido mejor ritmo hoy. Toca aprender de esta carrera.',[-1,2,0,1]],['Quiero la revancha ya','Quiero la revancha ya mismo, en la próxima carrera.',[3,0,3,0]],['Prefiero hablar de mi carrera','Prefiero hablar de mi carrera y no de la de mi compañero.',[2,-2,0,-1]]]},
+ mateW:{q:'Has terminado por delante de {mate} en el {GP}. ¿Hay pulso interno?',o:[['Nos respetamos: es un gran compañero','Con {mate} nos respetamos y nos empujamos mutuamente.',[-2,3,1,1]],['Sí, y me gusta ganar','Claro que hay pulso, y me encanta ganar.',[3,-1,3,1]],['Estoy centrado en mi carrera','Estoy centrado en mi carrera y en lo mío.',[0,0,0,1]]]},
+ neutral:{q:'¿Está {team} donde esperabais esta temporada?',o:[['Sí: estamos donde debemos','Estamos donde teníamos que estar.',[-1,2,0,1]],['No: aspiramos a más','Aspiramos a más y se lo he dicho al equipo.',[2,-1,2,0]],['Es pronto para valorarlo','Es pronto para valorarlo; queda mucha temporada.',[0,0,0,0]]]}};
+var QV={
+ coll:{q:'Hubo contacto con {R} en el {GP}. ¿De quién fue la culpa?',o:[['Cosas de carrera, sin rencor','Cosas de carrera. Sin rencor con {R}.',[-3,1,1,0],-10],['Fue un error suyo','Ha sido un error de {R}, está claro.',[4,-1,3,0],10],['Prefiero no comentarlo','Prefiero no comentarlo.',[1,0,0,0],0]]},
+ hot:{q:'La rivalidad con {R} sigue creciendo. ¿Qué dices?',o:[['Lo respeto: es un gran rival','Respeto a {R}: es un gran rival y eso me motiva.',[-3,0,1,0],-8],['En pista hablaré yo','Mi respuesta, como siempre, será en pista.',[2,0,3,0],4],['Que se prepare, voy a por él','Que {R} se prepare, porque voy a por todas.',[6,-1,5,0],14]]},
+ near:{q:'Has terminado cerca de {R}. ¿Lo ves como un rival directo?',o:[['Es un rival respetable','{R} es un rival respetable y lo tengo en cuenta.',[-1,0,1,0],-4],['Voy a alcanzarlo','Voy a por {R}: la próxima vez lo alcanzo.',[2,0,3,0],5],['No me preocupa','{R} no me preocupa.',[1,0,1,0],0]]},
+ lead:{q:'Lideras el campeonato, {gap} puntos por delante de {S}. ¿Te preocupa?',o:[['Es larga: cada punto cuenta','Es una carrera larga. Cada punto cuenta.',[-1,1,1,1],0],['Soy el favorito y lo sé','Soy el favorito y no tengo por qué esconderlo.',[3,0,4,0],0],['Miro solo mi coche','Miro solo mi coche; lo demás no depende de mí.',[0,1,0,1],0]]},
+ chase:{q:'Estás a {gap} puntos de {S}, líder del campeonato. ¿Qué planteas?',o:[['Recortar punto a punto','Voy a ir recortando punto a punto.',[1,1,2,1],0],['El título será mío','El título será mío y lo voy a demostrar.',[4,0,4,-1],0],['Aún queda mucho','Aún queda mucho campeonato.',[-1,1,0,0],0]]}};
+function mkQ(k,bank,vars,aboutKey,aboutUid){return {k:k,text:fill(bank.q,vars),aboutKey:aboutKey||null,aboutUid:aboutUid||null,
+  opts:bank.o.map(function(o){return {label:o[0],quote:fill(o[1],vars),e:o[2],rv:o[3]||0}})}}
+function effStr(e){var n=[['Tensión',e[0]],['Moral',e[1]],['Fama',e[2]],['Confianza',e[3]]].filter(function(x){return x[1]!==0});
+  return n.length?n.map(function(x){return x[0]+' '+(x[1]>0?'+':'')+x[1]}).join(' · '):'Sin efecto'}
+
+var EXPV=[0,.25,.5,.75];
+var tierOf2=function(t){return (TI[t]||{tier:2}).tier};
+var isAiE=function(e){return String(e).indexOf('ai:')===0};
+function aheadOf(a,b){var fa=a.st==='F',fb=b.st==='F';if(fa&&fb)return a.pos<b.pos?1:-1;if(fa)return 1;if(fb)return -1;return 0}
+function applyPersona(e,persona){var x=e.slice();if(persona==='carismatico')x[2]+=1;else if(persona==='polemico'){x[0]+=1;x[2]+=1}else if(persona==='reservado')x[0]-=1;return x}
+function entLabel(e,by){return isAiE(e)?String(e).slice(3):(by[e]?by[e].name:'Piloto')}
+
+function champReplay(L,players,races,ctx){
+  ctx=ctx||{};var pressDocs=ctx.press||{};
+  var by={};players.forEach(function(p){by[p.uid]=p});
+  var cl=function(v,a,b){return Math.max(a,Math.min(b,v))};
+  var rivs=[];(ctx.rivs||[]).forEach(function(x){if(!x||!x.a||!x.t)return;var t=String(x.t);
+    if(isAiE(t)){t='ai:'+t.slice(3).replace(/\|/g,'').trim().slice(0,40);if(t.length<4)return}else if(!by[t])return;
+    if(!by[x.a]||x.a===t)return;rivs.push({id:x.id||(x.a+'-'+t),a:x.a,t:t,n0:+x.n0||0,at:+x.at||0})});
+  var conf={},mo={},tn={},fm={},heat={},wins={},streak={},drought={},rounds=[],prevLeader=null,prevGap=null,mktLast={},h2h={},obj={},hr={};
+  players.forEach(function(p){conf[p.uid]=55;mo[p.uid]=55;tn[p.uid]=20;fm[p.uid]=30;wins[p.uid]=0;streak[p.uid]=0;drought[p.uid]=0;h2h[p.uid]={rw:0,rl:0,qw:0,ql:0,mate:''};obj[p.uid]={ok:0,n:0,last:null}});
+  rivs.forEach(function(x){hr[x.id]={w:0,l:0,races:0,coll:0,ovt:0}});
+  races.forEach(function(r,idx){
+    var n=idx+1,rng=rngFrom(L.seed+':c'+n),gp=gpName(r.trackId),cars=r.rows.length,P=[];
+    var mapU=function(ci){var u=r.map&&r.map[ci];return (u&&by[u])?u:null};
+    r.rows.forEach(function(row){var u=mapU(row[8]);if(u)P.push({uid:u,name:row[1],pos:row[0],grid:row[3],pts:row[4],st:row[5],team:row[2],ci:row[8],pens:(r.ev.pen&&r.ev.pen[row[8]])||0,fl:(r.ev.fl&&r.ev.fl[0]===row[8])?1:0})});
+    P.sort(function(a,b){return (a.st==='F'?0:1)-(b.st==='F'?0:1)||a.pos-b.pos});
+    var W=P.filter(function(p){return p.st==='F'&&p.pos===1})[0];
+    var tsum={},tcnt={};r.rows.forEach(function(row){if(row[2]<0)return;tsum[row[2]]=(tsum[row[2]]||0)+row[0];tcnt[row[2]]=(tcnt[row[2]]||0)+1});
+    var tavg=function(t){return tcnt[t]?tsum[t]/tcnt[t]:0};
+    var tdelta=function(t){return tcnt[t]?EXPV[tierOf2(t)]-tavg(t)/cars:0};
+    /* confianza (objetivo de contrato) */
+    P.forEach(function(p){var tier=tierOf2(p.team);p.goal=Math.max(1,Math.round(cars*FRAC[tier]));p.ok=p.st==='F'&&p.pos<=p.goal;
+      var c=conf[p.uid]+(p.ok?9:(p.st!=='F'?-13:-8));if(p.st==='F'&&p.pos===1)c+=5;else if(p.st==='F'&&p.pos<=3)c+=3;
+      if(tn[p.uid]>=75)c-=3;if(mo[p.uid]<30)c-=2;conf[p.uid]=clamp(c);
+      obj[p.uid].n++;if(p.ok)obj[p.uid].ok++;obj[p.uid].last=p.ok;
+      drought[p.uid]=p.pts>0?0:drought[p.uid]+1;streak[p.uid]=(W&&W.uid===p.uid)?streak[p.uid]+1:0;if(W&&W.uid===p.uid)wins[p.uid]++});
+    /* entidades (jugador o piloto de la parrilla) */
+    var ent=function(e){if(isAiE(e)){var nm=String(e).slice(3),row=r.rows.filter(function(x){return rowIsAi(x,nm)})[0];
+      return row?{uid:e,pos:row[0],grid:row[3],pts:row[4],st:row[5],team:row[2],ci:row[8],ai:1}:null}
+      return P.filter(function(x){return x.uid===e})[0]||null};
+    var pairs={},collU={},get=function(a,b){var k=rk(a,b),ai=isAiE(b);return pairs[k]||(pairs[k]={k:k,a:ai?a:(a<b?a:b),b:ai?b:(a<b?b:a),coll:0,ovt:0,adj:0,decl:0})};
+    (r.ev.coll||[]).forEach(function(c){var a=mapU(c[0]),b=mapU(c[1]);if(a&&b&&a!==b){get(a,b).coll++;collU[a]=1;collU[b]=1}});
+    Object.keys(r.ev.ovt||{}).forEach(function(k){var s=k.split('-'),a=mapU(+s[0]),b=mapU(+s[1]);if(a&&b&&a!==b)get(a,b).ovt+=r.ev.ovt[k]});
+    P.forEach(function(x,i){P.slice(i+1).forEach(function(y){if(x.st==='F'&&y.st==='F'&&Math.abs(x.pos-y.pos)===1)get(x.uid,y.uid).adj=1})});
+    /* rivalidades declaradas */
+    var activeR=rivs.filter(function(x){return x.n0<n}),declKeys={},declFirst={},declInfo=[];
+    activeR.forEach(function(x){var k=rk(x.a,x.t);declKeys[k]=1;if(x.n0===n-1)declFirst[k]=1;
+      var pa=ent(x.a),pb=ent(x.t);if(!pa||!pb)return;var q=get(x.a,x.t);q.decl=1;
+      if(isAiE(x.t)){var lo=Math.min(pa.ci,pb.ci),hi=Math.max(pa.ci,pb.ci);q.ovt+=((r.ev.ovt||{})[lo+'-'+hi])||0;if(pa.st==='F'&&pb.st==='F'&&Math.abs(pa.pos-pb.pos)===1)q.adj=1}});
+    Object.keys(heat).forEach(function(k){heat[k]=Math.max(0,heat[k]-(declKeys[k]?3:6))});
+    var hot=null,mates=null;
+    Object.keys(pairs).forEach(function(k){var q=pairs[k],pa=ent(q.a),pb=ent(q.b);if(!pa||!pb)return;
+      var cm=q.decl?1.5:1,both=pa.st==='F'&&pb.st==='F';
+      var d=Math.min(q.coll,2)*25*cm+Math.min(q.ovt,3)*4*cm+(q.adj?6:0)+((q.coll>0&&(!both))?8:0)+((q.decl&&both)?4:0);
+      q.same=pa.team===pb.team&&pa.team>=0;if(q.same)d*=1.25;
+      if(q.decl&&declFirst[k]&&(heat[k]||0)<30)heat[k]=30;
+      if(d<=0){if(q.decl)q.heat=heat[k]||0;return}
+      heat[k]=clamp((heat[k]||0)+d);q.heat=heat[k];q.pa=pa;q.pb=pb;
+      if(isAiE(q.b))return;
+      if(!hot||q.heat>hot.heat)hot=q;
+      if(q.same&&(!mates||q.heat>mates.heat))mates={a:q.a,b:q.b,team:pa.team,heat:q.heat}});
+    /* marcador de rivalidades declaradas */
+    activeR.forEach(function(x){var pa=ent(x.a),pb=ent(x.t);if(!pa||!pb)return;var k=rk(x.a,x.t),q=pairs[k],h=hr[x.id],ah=aheadOf(pa,pb);
+      h.races++;if(ah>0)h.w++;else if(ah<0)h.l++;if(q){h.coll+=q.coll;h.ovt+=q.ovt}
+      declInfo.push({id:x.id,a:x.a,t:x.t,ahead:ah,w:h.w,l:h.l,heat:heat[k]||0,coll:q?q.coll:0})});
+    /* medidores del piloto */
+    var clU={},ovU={};Object.keys(pairs).forEach(function(k){var q=pairs[k];[q.a,q.b].forEach(function(e){if(!isAiE(e)){clU[e]=(clU[e]||0)+q.coll;ovU[e]=(ovU[e]||0)+q.ovt}})});
+    P.forEach(function(p){var u=p.uid,mh=0;
+      Object.keys(heat).forEach(function(k){var s=k.split('|');if(s[0]===u||s[1]===u)mh=Math.max(mh,heat[k])});
+      var imp=Math.min(clU[u]||0,2)*8+Math.min(p.pens,2)*4+(p.st!=='F'?5:0)+(p.ok?0:3)+(conf[u]<30?5:0);
+      tn[u]=clamp(tn[u]+((10+.6*mh)-tn[u])*.5+imp);
+      var td=tdelta(p.team);p.tavg=Math.round(tavg(p.team)*10)/10;p.texp=Math.max(1,Math.round(EXPV[tierOf2(p.team)]*cars));p.td=td;
+      mo[u]=clamp(mo[u]+(55-mo[u])*.08+cl(td*60,-14,14)+((W&&W.uid===u)?2:0));
+      var fg=(p.st==='F'&&p.pos===1)?6:(p.st==='F'&&p.pos<=3)?3:p.pts>0?1:0;
+      fm[u]=clamp(fm[u]+fg+p.fl+Math.min(2,(ovU[u]||0)/3)+(mh>=50?1:0)-.5);
+      /* duelo interno */
+      var mr=p.team>=0?r.rows.filter(function(x){return x[2]===p.team&&x[8]!==p.ci})[0]:null;p.mate=null;
+      if(mr){var mu=mapU(mr[8]);p.mate={name:mu?by[mu].name:nice(mr[1]),uid:mu,pos:mr[0],st:mr[5],grid:mr[3]};h2h[u].mate=p.mate.name;
+        var ah=aheadOf(p,{pos:mr[0],st:mr[5]});if(ah>0)h2h[u].rw++;else if(ah<0)h2h[u].rl++;
+        if(p.grid>0&&mr[3]>0){if(p.grid<mr[3])h2h[u].qw++;else if(p.grid>mr[3])h2h[u].ql++}}});
+    /* preguntas de prensa */
+    var st0=champStandings(players,races.slice(0,n)),sp=st0.drivers.filter(function(d){return d.uid});
+    P.forEach(function(p){var u=p.uid,pl=by[u],persona=(pl.p&&pl.p.persona)||'reservado',qs=[],bk=bucketOf(p,cars);
+      qs.push(mkQ('race',QR[bk],{GP:gp},null,null));
+      var td=p.td,tnm=p.team>=0?teamName(p.team):'tu equipo',tv={team:tnm,GP:gp,mate:p.mate?p.mate.name:''},tq;
+      if(p.team>=0&&td>=.1)tq=QT.over;else if(p.team>=0&&td<=-.1)tq=QT.under;
+      else if(p.mate)tq=aheadOf(p,{pos:p.mate.pos,st:p.mate.st})>=0?QT.mateW:QT.mateL;else tq=QT.neutral;
+      qs.push(mkQ('team',tq,tv,null,null));
+      var rv=null,dec=activeR.filter(function(x){return x.a===u&&ent(x.t)}).sort(function(x,y){return (heat[rk(y.a,y.t)]||0)-(heat[rk(x.a,x.t)]||0)})[0];
+      if(dec){var k1=rk(dec.a,dec.t),h1=heat[k1]||0,R1=entLabel(dec.t,by),cq=pairs[k1]&&pairs[k1].coll>0&&!isAiE(dec.t);
+        rv=mkQ('riv',cq?QV.coll:(h1>=40?QV.hot:QV.near),{R:R1,GP:gp},k1,dec.t)}
+      if(!rv){var best=null;Object.keys(heat).forEach(function(k){var s=k.split('|');if(isAiE(s[1])||(s[0]!==u&&s[1]!==u)||heat[k]<35)return;if(!best||heat[k]>heat[best])best=k});
+        if(best){var s2=best.split('|'),o2=s2[0]===u?s2[1]:s2[0];if(by[o2])rv=mkQ('riv',(pairs[best]&&pairs[best].coll>0)?QV.coll:QV.hot,{R:by[o2].name,GP:gp},best,o2)}}
+      if(!rv&&p.st==='F'){var adj=r.rows.filter(function(x){return x[8]!==p.ci&&Math.abs(x[0]-p.pos)===1&&!(p.team>=0&&x[2]===p.team)}).sort(function(x,y){return (y[7]?1:0)-(x[7]?1:0)||x[0]-y[0]})[0];
+        if(adj){var au=mapU(adj[8]);rv=au?mkQ('riv',QV.near,{R:by[au].name,GP:gp},pk(u,au),au):mkQ('riv',QV.near,{R:nice(adj[1]),GP:gp},null,'ai:'+nice(adj[1]))}}
+      if(!rv&&sp.length>=2){var me=sp.filter(function(d){return d.uid===u})[0];
+        if(me&&sp[0].uid===u)rv=mkQ('riv',QV.lead,{gap:sp[0].pts-sp[1].pts,S:sp[1].name,GP:gp},null,null);
+        else if(me&&sp[0].pts>me.pts)rv=mkQ('riv',QV.chase,{gap:sp[0].pts-me.pts,S:sp[0].name,GP:gp},null,null)}
+      if(rv)qs.push(rv);
+      qs.forEach(function(q,k){q.id=r.id+'-'+u+'-'+k;var d=pressDocs[q.id];
+        if(d&&q.opts[+d.idx]){q.ans=+d.idx;var o=q.opts[q.ans],e=applyPersona(o.e,persona);
+          tn[u]=clamp(tn[u]+e[0]);mo[u]=clamp(mo[u]+e[1]);fm[u]=clamp(fm[u]+e[2]);conf[u]=clamp(conf[u]+e[3]);
+          if(q.aboutKey&&o.rv)heat[q.aboutKey]=clamp((heat[q.aboutKey]||0)+o.rv)}});
+      p.q=qs});
+    var snap={};players.forEach(function(p){snap[p.uid]={t:tn[p.uid],m:mo[p.uid],c:conf[p.uid],f:fm[p.uid]}});
+    var news=champNews({n:n,mktLast:mktLast,r:r,P:P,rng:rng,gp:gp,cars:cars,by:by,hot:hot,topHeat:null,mates:mates,conf:conf,streak:streak,drought:drought,collU:collU,sp:sp,prevLeader:prevLeader,prevGap:prevGap,decl:declInfo,heat:heat});
+    prevLeader=sp.length?sp[0].uid:null;prevGap=sp.length>1?sp[0].pts-sp[1].pts:null;
+    rounds.push({n:n,race:r,gp:gp,P:P,news:news,conf:JSON.parse(JSON.stringify(conf)),M:snap,sp:sp,decl:declInfo})});
+  var heatList=Object.keys(heat).filter(function(k){return heat[k]>0}).map(function(k){var s=k.split('|');return {a:s[0],b:s[1],heat:heat[k]}}).sort(function(x,y){return y.heat-x.heat});
+  var nn=races.length,rivOut=rivs.map(function(x){var k=rk(x.a,x.t),h=hr[x.id];return {id:x.id,a:x.a,t:x.t,n0:x.n0,at:x.at,active:x.n0<nn,starts:x.n0+1,heat:heat[k]||0,w:h.w,l:h.l,races:h.races,coll:h.coll,ovt:h.ovt}});
+  var n2=races.length+1,rng2=rngFrom(L.seed+':pv'+n2),pv={n:n2,cars:races.length?races[races.length-1].rows.length:20};
+  pv.trackId=(L.nextN===n2&&L.nextId!==undefined&&L.nextId!==null)?L.nextId:CAL[(n2-1)%CAL.length];
+  var top=heatList.filter(function(x){return by[x.a]&&by[x.b]})[0];
+  if(top&&top.heat>=45){pv.rumor=top.heat>=70?'Se espera tormenta: '+by[top.a].name+' y '+by[top.b].name+' llegan con la tensión por las nubes.':'Todas las miradas, puestas en '+by[top.a].name+' y '+by[top.b].name+' desde la primera curva.'}
+  else pv.rumor=pick(rng2,PADN)[1];
+  var M={};players.forEach(function(p){M[p.uid]={t:tn[p.uid],m:mo[p.uid],c:conf[p.uid],f:fm[p.uid]}});
+  return {rounds:rounds,pv:pv,conf:conf,heat:heatList,wins:wins,M:M,h2h:h2h,obj:obj,riv:rivOut}}
+
+/* ---- carreras ---- */
+function normChampRace(d,id){var r=Object.assign({},d);r.id=id;r.at=r.at||0;
+  try{r.rows=JSON.parse(r.clsj||'[]')}catch(e){r.rows=[]}
+  try{r.ev=JSON.parse(r.evj||'{}')||{}}catch(e){r.ev={}}
+  r.map=r.map||{};if(!Array.isArray(r.rows))r.rows=[];return r}
+function champRaceFromCode(obj,mapping,teamOfUid){
+  var map={};Object.keys(mapping).forEach(function(ci){if(mapping[ci])map[ci]=mapping[ci]});
+  return {id:'r_'+obj.sid,sid:obj.sid,at:obj.t?obj.t*1000:Date.now(),trackId:obj.tr,laps:obj.lap||0,src:'auto',stype:obj.st||15,
+    clsj:JSON.stringify(obj.cls),evj:JSON.stringify(obj.ev||{}),map:map}}
+
+</script>
+<script>
+/* ================= APP DEL CAMPEONATO ================= */
+(function(){
+var $=function(s){return document.querySelector(s)};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var ls={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+var TABS=['portada','noticias','campeonato','parrilla','piloto','gestion'];
+var KIND={cronica:'Crónica',duelo:'Duelo',rueda:'Rueda de prensa',paddock:'Paddock',mercado:'Mercado',campeonato:'Campeonato'};
+var TW=['Calma','Roce','Tenso','Explosivo','Al límite'],CW=['En la cuerda floja','Dudas','Estable','Respaldado','Intocable'];
+var S={db:null,league:null,players:{},seats:{},races:[],press:{},rivs:{},busy:false,loaded:{l:0,p:0,s:0,r:0},canWrite:null,uid:null,tab:'portada',noDb:false,slow:false,
+  ob:null,imp:null,delArm:null,seg:'jug',spectate:false,redirected:false,ver:0,model:null};
+
+/* ---- identidad ---- */
+function localUid(){var u=ls.get('rpl-uid');if(!u){u='g_'+Math.random().toString(36).slice(2,12);ls.set('rpl-uid',u)}return u}
+
+/* ---- modelo ---- */
+function bump(){S.ver++}
+function getModel(){
+  if(S.model&&S.model.ver===S.ver)return S.model;
+  var L=S.league?Object.assign({seed:'x',season:2025,name:'Campeonato'},S.league):null;
+  var players=Object.keys(S.players).map(function(k){var d=S.players[k]||{};return Object.assign({name:'Piloto',num:0,nat:'',tag:'',bio:'',p:{},offers:[]},d,{uid:k})}).sort(function(a,b){return (a.at||0)-(b.at||0)});
+  var by={};players.forEach(function(p){by[p.uid]=p});
+  var G=gridOf(L),realOf=function(t,n){return (G[t]||[])[n-1]||''};
+  var seatOf={},teamSeats={},seatList=[],seatAt={};
+  Object.keys(S.seats).forEach(function(id){var d=S.seats[id];if(!d||!d.uid||d.team==null)return;if(seatOf[d.uid])return;
+    var nn=+d.n||+String(id).split('-')[1]||1;
+    seatOf[d.uid]={team:+d.team,id:id,role:d.role||'tit',at:d.at||0,n:nn};seatAt[d.team+'-'+nn]=d.uid;(teamSeats[d.team]=teamSeats[d.team]||[]).push(d.uid);seatList.push({id:id,uid:d.uid,team:+d.team,n:nn,role:d.role||'tit',at:d.at||0})});
+  var displaced=seatList.map(function(s){return {name:realOf(s.team,s.n),team:s.team,uid:s.uid}}).filter(function(x){return x.name}).sort(function(a,b){return a.team-b.team});
+  var aiPool=[];for(var t=0;t<=9;t++)for(var k=1;k<=2;k++)if(!seatAt[t+'-'+k]&&realOf(t,k))aiPool.push({name:realOf(t,k),team:t});
+  var rivList=Object.keys(S.rivs).map(function(id){return Object.assign({},S.rivs[id],{id:id})});
+  var rp=champReplay(L||{seed:'x'},players,S.races,{press:S.press,rivs:rivList}),st=champStandings(players,S.races);
+  S.model={ver:S.ver,L:L,players:players,by:by,seatOf:seatOf,seatAt:seatAt,teamSeats:teamSeats,seatList:seatList,G:G,realOf:realOf,displaced:displaced,aiPool:aiPool,rp:rp,st:st,me:by[S.uid]||null};
+  return S.model}
+function canWrite(){return !!S.db&&S.canWrite!==false}
+function typing(){var a=document.activeElement;return !!(a&&$('#view')&&$('#view').contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))}
+
+/* ---- piezas de interfaz ---- */
+function flash(msg,kind){var el=$('#flash');if(!el)return;if(!msg){el.hidden=true;el.innerHTML='';return}
+  el.hidden=false;el.innerHTML='<div class="note'+(kind==='warn'?' warn':'')+'">'+esc(msg)+'</div>';clearTimeout(flash.t);flash.t=setTimeout(function(){el.hidden=true},6000)}
+var col=function(t){return TEAM_COL[t]||'var(--ink2)'};
+var dot=function(t){return '<i class="dot" style="--c:'+col(t)+'"></i>'};
+var chip=function(t,hot){return '<span class="chip'+(hot?' hot':'')+'">'+esc(t)+'</span>'};
+function meter(label,v,c,words,extra){return '<div class="meter"><div class="mh"><span class="lbl">'+label+'</span><span class="num">'+v+'</span></div><div class="bar" role="img" aria-label="'+esc(label)+': '+v+' de 100"><i style="width:'+v+'%;--c:'+c+'"></i></div><div class="mw">'+esc(words)+(extra||'')+'</div></div>'}
+function heatWords(v){return TW[Math.min(4,Math.floor(v/20))]}
+function heatCol(v){return v>=70?'var(--bad)':v>=45?'var(--warn)':'var(--good)'}
+function newsCard(it){var q='';if(it.quotes)q='<div class="q">'+it.quotes.map(function(x){return '<p><b>'+esc(x.who)+'</b>«'+esc(x.text)+'»</p>'}).join('')+'</div>';
+  return '<article class="card news"><span class="chip k'+(it.hot?' hot':'')+'">'+(KIND[it.k]||it.k)+'</span><h3>'+esc(it.title)+'</h3>'+(it.body?'<p>'+esc(it.body)+'</p>':'')+q+'</article>'}
+function towerRow(pos,color,name,team,pts){return '<div class="trow"><i class="stripe" style="--c:'+color+'"></i><span class="pos">'+pos+'</span><span class="nm">'+esc(name)+'</span><span class="gr">'+esc(team)+'</span><span class="pt">'+pts+'</span></div>'}
+function tracksOptions(sel){return Object.keys(TRACKS).map(Number).sort(function(x,y){return TRACKS[x].localeCompare(TRACKS[y],'es')}).map(function(t){return '<option value="'+t+'"'+(t===sel?' selected':'')+'>'+esc(TRACKS[t])+'</option>'}).join('')}
+function setHeader(m){$('#league').textContent=m.L?(m.L.name+' · '+m.L.season):'Sin campeonato'}
+function noLeague(){return '<div class="note warn"><b>Todavía no hay campeonato.</b> Alguien tiene que crearlo en <a href="#gestion">Gestión</a>.</div>'}
+function readOnly(){return !canWrite()?'<div class="note warn">Solo lectura: para crear tu piloto, votar o cargar carreras necesitas acceso de Colaborador o Editor en el menú de compartir.</div>':''}
+var tierOf=function(t){return (TI[t]||{tier:2}).tier};
+var goalOf=function(t,cars){return Math.max(1,Math.round(cars*FRAC[tierOf(t)]))};
+
+/* ---- portada ---- */
+function viewPortada(m){
+  var h='',rp=m.rp,last=rp.rounds[rp.rounds.length-1],me=m.me;
+  if(!m.L)h+=noLeague();else h+=readOnly();
+  var pq=pendingQ(m);if(pq)h+='<div class="note"><b>La prensa te espera.</b> Tienes '+pq+' '+plural(pq,'pregunta pendiente','preguntas pendientes')+' tras el último GP. <a href="#piloto">Responder</a></div>';
+  if(m.L&&!me&&canWrite())h+='<section class="card empty"><h2>Crea tu piloto</h2><p class="muted">Cuéntanos tu pasado en cuatro pasos y recibirás ofertas de equipos.</p><a class="btn" href="#piloto" data-act="startob" style="display:inline-flex;align-items:center;text-decoration:none">Empezar</a></section>';
+  var th=rp.heat[0];if(th&&th.heat>=70&&m.by[th.a]&&m.by[th.b])h+='<div class="flag'+(th.heat>=85?' red':'')+'">'+(th.heat>=85?'Bandera roja':'Bandera amarilla')+' en el paddock: '+esc(m.by[th.a].name)+' contra '+esc(m.by[th.b].name)+'<span class="num">'+th.heat+'</span></div>';
+  if(last){var main=last.news[0];
+    h+='<section class="card hero"><span class="tagline">Última hora · Ronda '+last.n+' · '+esc(last.gp)+'</span><h1 class="h1">'+esc(main?main.title:last.gp)+'</h1>'+(main&&main.body?'<p class="lead">'+esc(main.body)+'</p>':'')
+      +'<div class="stack" style="gap:6px">'+last.sp.slice(0,5).map(function(d,i){return towerRow(i+1,col(d.team),d.name,d.team>=0?teamName(d.team):'',d.pts)}).join('')+'</div></section>'}
+  else if(m.L){var signed=m.players.filter(function(p){return m.seatOf[p.uid]}).length,n=m.players.length,
+      un=m.players.filter(function(p){return !m.seatOf[p.uid]}).map(function(p){return p.name});
+    h+='<section class="card hero"><span class="tagline">Pretemporada</span><h1 class="h1">'+(n?signed+' de '+n+' '+plural(n,'piloto tiene','pilotos tienen')+' equipo':'Abierta la inscripción')+'</h1><p class="lead">'
+      +(n?(un.length?'Faltan por firmar: '+esc(listEs(un))+'.':'Todos tienen asiento. Falta la primera carrera.'):'Entrad uno a uno, rellenad el formulario de piloto y elegid una oferta de equipo.')+'</p></section>'}
+  if(m.L)h+=weekCard(m);
+  h+='<div class="grid2 eq"><section class="card"><h4>Rivalidades</h4>'+rivalries(m,3)+'</section><section class="card"><h4>Confianza de los equipos</h4>'+confBars(m,5)+'</section></div>';
+  if(last)h+='<div class="sec"><h2>Más de '+esc(last.gp)+'</h2><a class="lbl" href="#noticias">Ver todas</a></div><div class="newsgrid">'+last.news.slice(1,5).map(newsCard).join('')+'</div>';
+  return h}
+var isAi=function(e){return String(e).indexOf('ai:')===0};
+function eName(m,e){return isAi(e)?String(e).slice(3):(m.by[e]?m.by[e].name:'Piloto')}
+function rivalries(m,k){var items=m.rp.heat.filter(function(x){return m.by[x.a]&&(m.by[x.b]||isAi(x.b))}).slice(0,k);
+  if(!items.length)return '<p class="muted">Todavía no hay roces entre pilotos.</p>';
+  return '<div class="meters">'+items.map(function(x){return meter(esc(eName(m,x.a))+' / '+esc(eName(m,x.b)),x.heat,heatCol(x.heat),heatWords(x.heat))}).join('')+'</div>'}
+function confBars(m,k){var items=m.players.filter(function(p){return m.rp.rounds.some(function(r){return r.P.some(function(q){return q.uid===p.uid})})}).map(function(p){return {p:p,v:m.rp.conf[p.uid]}}).sort(function(a,b){return b.v-a.v}).slice(0,k);
+  if(!items.length)return '<p class="muted">Aparecerá tras la primera carrera.</p>';
+  return '<div class="meters">'+items.map(function(x){var s=m.seatOf[x.p.uid];return meter(esc(x.p.name),x.v,x.v>=50?'var(--good)':x.v>=30?'var(--warn)':'var(--bad)',CW[Math.min(4,Math.floor(x.v/20))],s?' · '+esc(teamName(s.team)):'')}).join('')+'</div>'}
+function weekCard(m){var pv=m.rp.pv,w=canWrite()&&m.L;
+  var obj=m.players.filter(function(p){return m.seatOf[p.uid]}).map(function(p){var t=m.seatOf[p.uid].team;return '<li>'+dot(t)+'<span>'+esc(p.name)+' <span class="muted">· '+esc(teamName(t))+'</span></span><span class="t">Top '+goalOf(t,pv.cars)+'</span></li>'}).join('');
+  return '<section class="card week"><span class="tagline" style="background:var(--accent);color:var(--accent-ink)">Esta semana · Ronda '+pv.n+'</span><div class="top2"><h2>'+esc(gpName(pv.trackId))+'</h2>'
+   +'<label class="fld"><span>Circuito de esta semana</span><select id="nextSel"'+(w?'':' disabled')+'>'+tracksOptions(pv.trackId)+'</select></label></div>'
+   +'<div class="cols"><div><h4>Objetivos de contrato</h4>'+(obj?'<ul class="objl">'+obj+'</ul>':'<p class="muted">Nadie ha firmado todavía.</p>')+'</div><div><h4>Rumor del paddock</h4><p>'+esc(pv.rumor)+'</p></div></div></section>'}
+
+/* ---- noticias ---- */
+function signingCards(m){return m.seatList.slice().sort(function(a,b){return b.at-a.at}).map(function(s){var p=m.by[s.uid];if(!p)return '';
+  var rl=m.realOf(s.team,s.n),body='Llega como '+(ROLES[s.role]||ROLES.tit).toLowerCase()+' a '+teamName(s.team)+(rl?' y ocupa el asiento de '+rl+', que deja la parrilla':'')+'. '+(p.nat?'Piloto de '+p.nat+'. ':'')+(p.bio?'Su lema: «'+p.bio+'».':'');
+  return newsCard({k:'mercado',title:p.name+' firma con '+teamName(s.team),body:body})}).join('')}
+var RQ={carismatico:'Será un placer medirme con {B}. Que gane el mejor.',reservado:'Prefiero hablar en pista.',polemico:'{B} se cree intocable. Vamos a ver cuánto le dura.'};
+function rivNews(m){return m.rp.riv.slice().sort(function(a,b){return b.at-a.at}).map(function(x){var A=eName(m,x.a),B=eName(m,x.t),pl=m.by[x.a],per=(pl.p&&pl.p.persona)||'reservado',ai=isAi(x.t);
+  var q=ai?null:[{who:A,text:fill(RQ[per]||RQ.reservado,{B:B})}];
+  return newsCard({k:'duelo',hot:true,title:A+' declara la rivalidad a '+B,body:A+' ha señalado a '+B+(ai?' como rival a batir':' como su gran rival')+'. Desde la ronda '+x.starts+', cada duelo entre ambos contará doble.',quotes:q})}).join('')}
+function viewNoticias(m){var h='',rs=m.rp.rounds.slice().reverse();
+  if(!m.L)return noLeague();
+  var rn=rivNews(m);if(rn)h+='<div class="sec"><h2>Rivalidades declaradas</h2></div><div class="newsgrid">'+rn+'</div>';
+  rs.forEach(function(r){h+='<div class="sec"><h2>Ronda '+r.n+' · '+esc(r.gp)+'</h2></div><div class="newsgrid">'+r.news.map(newsCard).join('')+'</div>'});
+  var sc=signingCards(m);
+  if(sc)h+='<div class="sec"><h2>Mercado de fichajes</h2></div><div class="newsgrid">'+sc+'</div>';
+  if(!h)h='<section class="card empty"><h2>Sin noticias todavía</h2><p class="muted">Aparecerán con los primeros fichajes y la primera carrera.</p></section>';
+  return h}
+
+/* ---- campeonato ---- */
+function viewCampeonato(m){var h='',st=m.st,rp=m.rp;
+  if(!m.L)return noLeague();
+  h+='<div class="segbar" role="group" aria-label="Qué mostrar"><button type="button" data-act="seg" data-v="jug" aria-pressed="'+(S.seg==='jug')+'">Solo jugadores</button><button type="button" data-act="seg" data-v="todos" aria-pressed="'+(S.seg==='todos')+'">Parrilla completa</button></div>';
+  var drv=st.drivers.filter(function(d){return S.seg==='todos'||d.uid||d.human});
+  var rowsD=drv.slice(0,24).map(function(d,i){return '<tr'+(d.uid===S.uid?' class="me"':'')+'><td class="n">'+(i+1)+'</td><td>'+dot(d.team)+esc(d.name)+(d.human&&!d.uid?' <span class="muted">(invitado)</span>':'')+'</td><td>'+(d.team>=0?esc(teamName(d.team)):'')+'</td><td class="n">'+d.wins+'</td><td class="n">'+d.pts+'</td></tr>'}).join('');
+  var rowsC=st.teams.map(function(t,i){return '<tr><td class="n">'+(i+1)+'</td><td>'+dot(t.team)+esc(t.name)+'</td><td class="n">'+t.pts+'</td></tr>'}).join('');
+  h+='<div class="grid2 eq"><section class="card"><h4>Pilotos</h4><div class="tw"><table class="compact"><thead><tr><th class="n">#</th><th>Piloto</th><th>Equipo</th><th class="n">V</th><th class="n">Pts</th></tr></thead><tbody>'+(rowsD||'<tr><td colspan="5" class="muted">Sin datos todavía.</td></tr>')+'</tbody></table></div></section>'
+    +'<section class="card"><h4>Constructores</h4><div class="tw"><table class="compact"><thead><tr><th class="n">#</th><th>Equipo</th><th class="n">Pts</th></tr></thead><tbody>'+(rowsC||'<tr><td colspan="3" class="muted">Sin datos todavía.</td></tr>')+'</tbody></table></div></section></div>';
+  h+='<div class="grid2 eq"><section class="card"><h4>Rivalidades</h4>'+rivalries(m,6)+'</section><section class="card"><h4>Confianza de los equipos</h4>'+confBars(m,12)+'</section></div>';
+  h+=statusCard(m);
+  var rr=rp.rounds.slice().reverse().map(function(r){var w=r.race.rows.filter(function(x){return x[0]===1&&x[5]==='F'})[0],bp=r.P.filter(function(p){return p.st==='F'})[0],by=m.by;
+    var wn=w?((r.race.map[w[8]]&&by[r.race.map[w[8]]])?by[r.race.map[w[8]]].name:nice(w[1])):'—';
+    return '<tr><td class="n">'+r.n+'</td><td>'+esc(trackName(r.race.trackId))+'</td><td>'+esc(wn)+'</td><td>'+(bp?esc(by[bp.uid].name)+' <span class="muted">P'+bp.pos+'</span>':'—')+'</td></tr>'}).join('');
+  h+='<section class="card"><h4>Resultados</h4><div class="tw"><table class="compact"><thead><tr><th class="n">R</th><th>Circuito</th><th>Ganador</th><th>Mejor jugador</th></tr></thead><tbody>'+(rr||'<tr><td colspan="4" class="muted">Aún no hay carreras.</td></tr>')+'</tbody></table></div></section>';
+  return h}
+
+function goodCol(v){return v>=50?'var(--good)':v>=30?'var(--warn)':'var(--bad)'}
+function statusCard(m){var ps=m.players.filter(function(p){return m.rp.rounds.some(function(r){return r.P.some(function(q){return q.uid===p.uid})})});if(!ps.length)return '';
+  var rows=ps.map(function(p){var M=m.rp.M[p.uid];return '<tr'+(p.uid===S.uid?' class="me"':'')+'><td>'+esc(p.name)+'</td><td class="n" style="color:'+heatCol(M.t)+'">'+M.t+'</td><td class="n" style="color:'+goodCol(M.m)+'">'+M.m+'</td><td class="n" style="color:'+goodCol(M.c)+'">'+M.c+'</td><td class="n">'+M.f+'</td></tr>'}).join('');
+  return '<section class="card"><h4>Estado de los pilotos</h4><div class="tw"><table class="compact"><thead><tr><th>Piloto</th><th class="n">Tens.</th><th class="n">Moral</th><th class="n">Conf.</th><th class="n">Fama</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>'}
+
+/* ---- parrilla ---- */
+function pinfo(p){return [p.nat,lab(STYLES,(p.p||{}).style).split(':')[0]].filter(Boolean).join(' · ')}
+function viewParrilla(m){var h='';if(!m.L)return noLeague();
+  var ids=[0,1,2,3,4,5,6,7,8,9].sort(function(a,b){return TI[a].tier-TI[b].tier||teamName(a).localeCompare(teamName(b),'es')});
+  h+='<p class="muted" style="margin-bottom:12px">Parrilla real de '+esc(m.L.season)+'. Cada jugador que firma se queda con el asiento de un piloto real.</p>';
+  h+='<div class="tcards">'+ids.map(function(t){var seats=[1,2].map(function(n){var u=m.seatAt[t+'-'+n],p=u&&m.by[u],real=m.realOf(t,n);
+    return p?'<div class="seat"><b>'+esc(p.name)+' <span class="num muted">#'+esc(p.num)+'</span></b><small>'+esc(pinfo(p))+' · jugador · asiento de '+esc(real)+'</small></div>':'<div class="seat free"><b>'+esc(real)+'</b><small>Piloto real</small></div>'}).join('');
+    return '<section class="card tcard"><div class="th"><i style="--c:'+col(t)+'"></i><h3>'+esc(teamName(t))+'</h3>'+chip('Presión '+TIER_PRES[tierOf(t)].toLowerCase())+'</div>'+seats+'</section>'}).join('')+'</div>';
+  h+='<section class="card"><h4>Fuera de la parrilla</h4>'+(m.displaced.length?'<ul class="objl">'+m.displaced.map(function(x){return '<li><i class="dot" style="--c:'+col(x.team)+'"></i><span>'+esc(x.name)+' <span class="muted">· cede su asiento en '+esc(teamName(x.team))+' a '+esc(m.by[x.uid]?m.by[x.uid].name:'un jugador')+'</span></span><span></span></li>'}).join('')+'</ul>':'<p class="muted">Todavía no ha salido ningún piloto real.</p>')+'</section>';
+  var free=m.players.filter(function(p){return !m.seatOf[p.uid]});
+  h+='<section class="card"><h4>Sin equipo</h4>'+(free.length?'<ul class="objl">'+free.map(function(p){return '<li><i class="dot"></i><span>'+esc(p.name)+' <span class="muted">· '+esc(pinfo(p))+'</span></span><span></span></li>'}).join('')+'</ul>':'<p class="muted">'+(m.players.length?'Todos los pilotos tienen asiento.':'Todavía no se ha apuntado nadie.')+'</p>')+'</section>';
+  return h}
+
+/* ---- mi piloto ---- */
+function radios(name,list,val){return '<div class="pick">'+list.map(function(o){return '<label><input type="radio" name="ob-'+name+'" id="ob-'+name+'-'+o[0]+'" value="'+esc(o[0])+'" data-ob="'+name+'"'+(val===o[0]?' checked':'')+'><span>'+esc(o[1])+'</span></label>'}).join('')+'</div>'}
+function selectOb(name,label,opts,val){return '<label class="fld"><span>'+label+'</span><select id="ob-'+name+'" data-ob="'+name+'">'+opts.map(function(o){return '<option value="'+esc(o[0])+'"'+(String(val)===String(o[0])?' selected':'')+'>'+esc(o[1])+'</option>'}).join('')+'</select></label>'}
+function obNew(){return {step:0,v:{name:'',num:'',nat:'España',tag:'',origin:'',exp:'',academy:'',backing:'ninguno',style:'',str:[],weak:'',level:'',persona:'carismatico',goal:'victorias',dream:'',bio:''}}}
+function obCheck(o){var v=o.v;
+  if(o.step===0){if(!v.name.trim())return 'Pon un nombre a tu piloto.';var n=parseInt(v.num,10);if(isNaN(n)||n<1||n>99)return 'El número debe estar entre 1 y 99.'}
+  if(o.step===1){if(!v.origin)return 'Elige de dónde vienes.';if(!v.exp)return 'Elige tu experiencia en F1.'}
+  if(o.step===2){if(!v.style)return 'Elige tu estilo de conducción.';if(!v.str.length)return 'Elige al menos un punto fuerte.';if(!v.weak)return 'Elige un punto débil.';if(v.str.indexOf(v.weak)>=0)return 'El punto débil no puede ser también un punto fuerte.';if(!v.level)return 'Elige tu nivel real en el juego.'}
+  return ''}
+function obView(){var o=S.ob,v=o.v,titles=['Quién eres','Tu camino a la F1','Cómo pilotas','Carácter y metas'],b='';
+  if(o.step===0)b='<label class="fld"><span>Nombre del piloto</span><input id="ob-name" data-ob="name" type="text" maxlength="24" autocomplete="off" value="'+esc(v.name)+'"></label>'
+    +'<div class="row2"><label class="fld"><span>Número</span><input id="ob-num" data-ob="num" type="number" inputmode="numeric" min="1" max="99" value="'+esc(v.num)+'"></label>'+selectOb('nat','Nacionalidad',NATS.map(function(n){return [n,n]}),v.nat)+'</div>'
+    +'<label class="fld"><span>Tu nombre en el juego (como sale en la carrera)</span><input id="ob-tag" data-ob="tag" type="text" maxlength="30" autocomplete="off" value="'+esc(v.tag)+'" placeholder="Opcional: sirve para reconocerte solo"></label>';
+  if(o.step===1)b='<fieldset class="plain"><legend>¿De dónde vienes?</legend>'+radios('origin',ORIGINS,v.origin)+'</fieldset><fieldset class="plain"><legend>Experiencia en F1</legend>'+radios('exp',EXPS,v.exp)+'</fieldset>'
+    +selectOb('academy','Academia de un equipo',[['','Ninguna, voy por libre']].concat([2,1,0,8,5,3,4].map(function(t){return [String(t),teamName(t)]})),v.academy)
+    +'<fieldset class="plain"><legend>Respaldo económico</legend>'+radios('backing',BACKINGS,v.backing)+'</fieldset>';
+  if(o.step===2)b='<fieldset class="plain"><legend>Estilo de conducción</legend>'+radios('style',STYLES,v.style)+'</fieldset>'
+    +'<fieldset class="plain"><legend>Puntos fuertes (hasta dos)</legend><div class="pick two">'+TRAITS.map(function(t){return '<label><input type="checkbox" id="ob-str-'+t[0]+'" value="'+t[0]+'" data-ob="str"'+(v.str.indexOf(t[0])>=0?' checked':'')+'><span>'+esc(t[1])+'</span></label>'}).join('')+'</div></fieldset>'
+    +selectOb('weak','Punto débil',[['','Elige uno…']].concat(TRAITS),v.weak)
+    +'<fieldset class="plain"><legend>Tu nivel real en el juego</legend>'+radios('level',LEVELS,v.level)+'</fieldset>';
+  if(o.step===3)b='<fieldset class="plain"><legend>Ante la prensa eres…</legend>'+radios('persona',PERSONAS,v.persona)+'</fieldset><fieldset class="plain"><legend>Lo que buscas</legend>'+radios('goal',GOALS,v.goal)+'</fieldset>'
+    +selectOb('dream','Equipo soñado',[['','Me da igual']].concat([8,1,2,0,3,4,6,7,5,9].map(function(t){return [String(t),teamName(t)]})),v.dream)
+    +'<label class="fld"><span>Tu lema en una frase</span><input id="ob-bio" data-ob="bio" type="text" maxlength="140" autocomplete="off" value="'+esc(v.bio)+'" placeholder="Opcional"></label>';
+  return '<section class="card"><div class="prog" aria-hidden="true">'+titles.map(function(t,i){return '<i class="'+(i<=o.step?'on':'')+'"></i>'}).join('')+'</div><p class="lbl" style="margin:10px 0 4px">Paso '+(o.step+1)+' de 4</p><h2>'+titles[o.step]+'</h2><div class="stack" style="margin-top:14px">'+b
+    +'<div class="btns">'+(o.step>0?'<button class="btn ghost" type="button" data-act="obback">Atrás</button>':'')+'<button class="btn" type="button" data-act="'+(o.step<3?'obnext':'obfinish')+'">'+(o.step<3?'Siguiente':'Ver mis ofertas')+'</button></div></div></section>'}
+function myCard(m,me){var p=me.p||{},s=m.seatOf[me.uid];
+  return '<section class="card pcard"><div class="pn"><span class="big">#'+esc(me.num)+'</span><h2>'+esc(me.name)+'</h2></div><div class="chips">'
+   +[me.nat,lab(ORIGINS,p.origin),lab(EXPS,p.exp),p.academy?'Academia '+teamName(+p.academy):'Sin academia',lab(STYLES,p.style).split(':')[0],lab(PERSONAS,p.persona)].filter(Boolean).map(function(x){return chip(x)}).join('')+'</div>'
+   +(me.bio?'<p>«'+esc(me.bio)+'»</p>':'')+(me.tag?'<p class="muted">En el juego: '+esc(me.tag)+'</p>':'')
+   +'<details><summary class="lbl" style="cursor:pointer">Editar nombre, número y lema</summary><form id="edit-form" autocomplete="off" style="margin-top:12px"><div class="row2"><label class="fld"><span>Nombre</span><input id="ed-name" type="text" maxlength="24" value="'+esc(me.name)+'"></label><label class="fld"><span>Número</span><input id="ed-num" type="number" inputmode="numeric" min="1" max="99" value="'+esc(me.num)+'"></label></div>'
+   +'<label class="fld"><span>Tu nombre en el juego</span><input id="ed-tag" type="text" maxlength="30" value="'+esc(me.tag)+'"></label><label class="fld"><span>Lema</span><input id="ed-bio" type="text" maxlength="140" value="'+esc(me.bio)+'"></label><div class="btns"><button class="btn sm" type="submit"'+(canWrite()?'':' disabled')+'>Guardar</button></div></form></details></section>'}
+function seatName(m,t,n){var u=m.seatAt[t+'-'+n];return u&&m.by[u]?m.by[u].name:m.realOf(t,n)}
+function offerCard(m,o,me){var t=offerText(o,me.p||{}),tn=teamName(o.team),fs=[1,2].filter(function(n){return !m.seatAt[o.team+'-'+n]}),free=fs.length;
+  var btns=fs.map(function(n){var mate=seatName(m,o.team,n===1?2:1);
+    return '<button class="btn" type="button" data-act="sign" data-team="'+o.team+'" data-n="'+n+'" data-role="'+esc(o.role)+'"'+(canWrite()?'':' disabled')+'>Ocupar el asiento de '+esc(m.realOf(o.team,n))+'</button><p class="muted" style="margin:-4px 0 4px">Compañero de equipo: '+esc(mate)+'</p>'}).join('');
+  return '<article class="card offer"><div class="th"><i style="--c:'+col(o.team)+'"></i><h3>'+esc(tn)+'</h3>'+chip(free>0?free+' '+plural(free,'asiento libre','asientos libres'):'Asiento ocupado',free<=0)+'</div><div class="bd"><p><b>'+esc(tn)+' te ofrece un asiento.</b> '+esc(t.why)+'</p><p class="muted">'+esc(t.note)+'</p>'
+   +'<dl class="terms">'+t.terms.map(function(x){return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'}).join('')+'</dl>'
+   +'<div class="btns" style="flex-direction:column;align-items:stretch">'+(btns||'<button class="btn" type="button" disabled>Sin asientos libres</button>')+'</div></div></article>'}
+
+/* ---- panel de piloto ---- */
+function myRounds(m,uid){return m.rp.rounds.filter(function(r){return r.P.some(function(p){return p.uid===uid})})}
+function pendingQ(m){var me=m.me;if(!me||!canWrite())return 0;var last=m.rp.rounds[m.rp.rounds.length-1];if(!last)return 0;
+  var mp=last.P.filter(function(p){return p.uid===me.uid})[0];return mp?mp.q.filter(function(q){return q.ans===undefined}).length:0}
+function statusChips(M){var c=[];if(M.t>=70)c.push(chip('Tensión alta en el box',true));if(M.m<30)c.push(chip('Moral baja en el equipo',true));if(M.c<=30)c.push(chip('Tu asiento peligra',true));if(M.f>=70)c.push(chip('Estás de moda'));if(M.m>=75)c.push(chip('El equipo vuela'));if(M.c>=85)c.push(chip('Intocable'));
+  return c.length?'<div class="chips" style="margin-bottom:10px">'+c.join('')+'</div>':''}
+function panelCard(m,me){var rp=m.rp,M=rp.M[me.uid]||{t:20,m:55,c:55,f:30},mine=myRounds(m,me.uid),last=mine[mine.length-1],lp=last&&last.P.filter(function(p){return p.uid===me.uid})[0],o=rp.obj[me.uid]||{ok:0,n:0},hh=rp.h2h[me.uid]||{},facts=[];
+  if(lp&&lp.team>=0&&lp.tavg)facts.push('Equipo: media de P'+lp.tavg+' en el '+esc(last.gp)+'; se esperaba P'+lp.texp+'.');
+  if(o.n)facts.push('Objetivo de contrato cumplido en '+o.ok+' de '+o.n+' '+plural(o.n,'carrera','carreras')+'.');
+  if(hh.mate)facts.push('Duelo interno con '+esc(hh.mate)+': carrera '+hh.rw+'–'+hh.rl+(hh.qw+hh.ql?', clasificación '+hh.qw+'–'+hh.ql:'')+'.');
+  var hot=rp.heat.filter(function(x){return x.a===me.uid||x.b===me.uid})[0];
+  if(hot&&hot.heat>=30)facts.push('Mayor roce: '+esc(eName(m,hot.a===me.uid?hot.b:hot.a))+' ('+hot.heat+'/100).');
+  var none=!mine.length;
+  return '<section class="card"><h4>Estado del piloto</h4>'+(none?'<p class="muted">Todavía no has corrido. Estos son tus valores de partida; se moverán con tus resultados, la prensa y las rivalidades.</p>':'')+statusChips(M)
+   +'<div class="meters">'+meter('Tensión',M.t,heatCol(M.t),meterWord('t',M.t))+meter('Moral del equipo',M.m,goodCol(M.m),meterWord('m',M.m))+meter('Confianza en ti',M.c,goodCol(M.c),meterWord('c',M.c))+meter('Fama',M.f,'var(--accent)',meterWord('f',M.f))+'</div>'
+   +(facts.length?'<ul class="facts">'+facts.map(function(f){return '<li>'+f+'</li>'}).join('')+'</ul>':'')+'</section>'}
+function qBlock(q,persona,raceId,k){var h='<div class="qb"><p class="qt">'+esc(q.text)+'</p>';
+  if(q.ans!==undefined){var o=q.opts[q.ans];h+='<div class="qa"><p>«'+esc(o.quote)+'»</p><span class="chip">'+esc(effStr(applyPersona(o.e,persona)))+'</span></div>'}
+  else h+='<div class="qopts">'+q.opts.map(function(o,i){return '<button class="qopt" type="button" data-act="answer" data-qid="'+esc(q.id)+'" data-race="'+esc(raceId)+'" data-k="'+k+'" data-idx="'+i+'"'+(canWrite()?'':' disabled')+'>'+esc(o.label)+'</button>'}).join('')+'</div>';
+  return h+'</div>'}
+function pressCard(m,me){var rounds=m.rp.rounds,last=rounds[rounds.length-1],persona=(me.p||{}).persona||'reservado',h='<section class="card press"><h4>Rueda de prensa</h4>';
+  if(!last)return h+'<p class="muted">Tras la primera carrera, la prensa te hará preguntas aquí.</p></section>';
+  var mp=last.P.filter(function(p){return p.uid===me.uid})[0];
+  if(!mp)h+='<p class="muted">No corriste el '+esc(last.gp)+'. La prensa te preguntará tras tu próxima carrera.</p>';
+  else{var pend=mp.q.filter(function(q){return q.ans===undefined}).length;
+    h+='<p class="lbl" style="margin-bottom:10px">Tras el '+esc(last.gp)+(pend?' · '+pend+' '+plural(pend,'pendiente','pendientes'):' · todo respondido')+'</p>'+mp.q.map(function(q,k){return qBlock(q,persona,last.race.id,k)}).join('')
+     +(pend?'<p class="muted">Lo que digas afecta a tu tensión, la moral del equipo, la confianza y tu fama.</p>':'')}
+  var old=[];rounds.slice(0,-1).forEach(function(r){var p=r.P.filter(function(x){return x.uid===me.uid})[0];if(p)p.q.forEach(function(q){if(q.ans!==undefined)old.push({gp:r.gp,q:q.opts[q.ans].quote})})});
+  if(old.length)h+='<details style="margin-top:12px"><summary class="lbl" style="cursor:pointer">Ruedas de prensa anteriores</summary><ul class="facts">'+old.slice(-8).reverse().map(function(x){return '<li><b>'+esc(x.gp)+':</b> «'+esc(x.q)+'»</li>'}).join('')+'</ul></details>';
+  return h+'</section>'}
+function rivCard(m,me){var rp=m.rp,mine=rp.riv.filter(function(x){return x.a===me.uid}),inb=rp.riv.filter(function(x){return x.t===me.uid}),h='<section class="card"><h4>Rivalidades</h4>';
+  if(!mine.length&&!inb.length)h+='<p class="muted">Declara una rivalidad contra otro jugador o un piloto de la parrilla. Cada duelo contará doble y la prensa te preguntará por ella.</p>';
+  h+=mine.map(function(x){var arm=S.delArm==='rv:'+x.id,nm=eName(m,x.t),gone=isAi(x.t)&&!m.aiPool.some(function(p){return p.name===nm});
+    return '<div class="rvrow">'+(x.active?meter(esc(nm),x.heat,heatCol(x.heat),heatWords(x.heat),' · Marcador '+x.w+'–'+x.l):'<div class="mh"><span class="lbl">'+esc(nm)+'</span></div><p class="muted">Empieza en la ronda '+x.starts+'.</p>')
+     +(gone?'<p class="muted">Este piloto ya no está en la parrilla.</p>':'')+'<div class="btns"><button class="btn sm '+(arm?'danger':'ghost')+'" type="button" data-act="rivend" data-id="'+esc(x.id)+'"'+(canWrite()?'':' disabled')+'>'+(arm?'Confirmar':'Terminar rivalidad')+'</button></div></div>'}).join('');
+  inb.forEach(function(x){var back=mine.some(function(y){return y.t===x.a}),arm=S.delArm==='rv:'+x.id;
+    h+='<div class="rvrow"><p><b>'+esc(eName(m,x.a))+'</b> te ha declarado rival'+(x.active?'. Marcador: tú '+x.l+' – '+x.w+' '+esc(eName(m,x.a))+'.':' desde la ronda '+x.starts+'.')+'</p><div class="btns">'
+     +(back?'':'<button class="btn sm" type="button" data-act="rivback" data-uid="'+esc(x.a)+'"'+(canWrite()&&mine.length<3?'':' disabled')+'>Devolver el reto</button>')
+     +'<button class="btn sm '+(arm?'danger':'ghost')+'" type="button" data-act="rivend" data-id="'+esc(x.id)+'"'+(canWrite()?'':' disabled')+'>'+(arm?'Confirmar':'Terminar')+'</button></div></div>'});
+  var taken={};mine.forEach(function(x){taken[x.t]=1});
+  var pl=m.players.filter(function(p){return p.uid!==me.uid&&!taken[p.uid]}),ai=m.aiPool.filter(function(p){return !taken['ai:'+p.name]});
+  var opt='<option value="">Elige a tu rival…</option>'+(pl.length?'<optgroup label="Jugadores">'+pl.map(function(p){return '<option value="'+esc(p.uid)+'">'+esc(p.name)+'</option>'}).join('')+'</optgroup>':'')
+   +(ai.length?'<optgroup label="Pilotos de la parrilla">'+ai.map(function(p){return '<option value="ai:'+esc(p.name)+'">'+esc(p.name)+' · '+esc(teamName(p.team))+'</option>'}).join('')+'</optgroup>':'');
+  h+='<div class="rvnew"><label class="fld"><span>Nueva rivalidad ('+mine.length+' de 3)</span><select id="rv-target"'+(mine.length>=3||!canWrite()?' disabled':'')+'>'+opt+'</select></label><div class="btns"><button class="btn" type="button" data-act="rivnew"'+(mine.length>=3||!canWrite()?' disabled':'')+'>Declarar rivalidad</button></div></div>';
+  var nat=rp.heat.filter(function(x){return (x.a===me.uid||x.b===me.uid)&&x.heat>=30&&!rp.riv.some(function(y){return (y.a===x.a&&y.t===x.b)||(y.a===x.b&&y.t===x.a)})}).slice(0,3);
+  if(nat.length)h+='<h4 style="margin-top:14px">Roces en pista</h4><div class="meters">'+nat.map(function(x){var o=x.a===me.uid?x.b:x.a;return meter(esc(eName(m,o)),x.heat,heatCol(x.heat),heatWords(x.heat))}).join('')+'</div>';
+  return h+'</section>'}
+function viewPiloto(m){var me=m.me,h='';
+  if(!m.L)return noLeague();
+  if(!me){
+    if(!canWrite())return readOnly()+'<p class="muted">Cuando tengas acceso podrás crear tu piloto aquí.</p>';
+    if(S.spectate)return '<section class="card empty"><h2>Estás mirando</h2><p class="muted">Cuando quieras competir, crea tu piloto.</p><button class="btn" type="button" data-act="startob">Crear mi piloto</button></section>';
+    if(!S.ob)S.ob=obNew();
+    return '<div class="note"><b>Bienvenido al campeonato.</b> Responde unas preguntas sobre el pasado de tu piloto y los equipos te harán ofertas. <a href="#portada" data-act="spectate">Prefiero solo mirar</a></div>'+obView()}
+  var seat=m.seatOf[me.uid];h+=myCard(m,me);
+  if(seat||myRounds(m,me.uid).length)h+=panelCard(m,me)+pressCard(m,me)+rivCard(m,me);
+  if(seat){var t=TI[seat.team];
+    h+='<section class="card offer"><div class="th"><i style="--c:'+col(seat.team)+'"></i><h3>'+esc(teamName(seat.team))+'</h3>'+chip('Contrato firmado')+'</div><div class="bd"><dl class="terms"><dt>Asiento</dt><dd>'+esc(m.realOf(seat.team,seat.n))+' <span class="muted">(deja la parrilla)</span></dd><dt>Compañero</dt><dd>'+esc(seatName(m,seat.team,seat.n===1?2:1))+'</dd><dt>Rol</dt><dd>'+esc(ROLES[seat.role]||ROLES.tit)+'</dd><dt>Objetivo</dt><dd>'+esc(TIER_OBJ[t.tier])+'</dd><dt>Presión</dt><dd>'+esc(TIER_PRES[t.tier])+'</dd></dl>'
+     +'<p class="muted">Elige este equipo en la sala del juego para que los resultados cuadren.</p><div class="btns"><button class="btn ghost" type="button" data-act="unsign"'+(canWrite()?'':' disabled')+'>'+(S.delArm==='unsign'?'Confirmar: rescindir contrato':'Rescindir contrato')+'</button></div></div></section>'}
+  else{var offers=(me.offers||[]).filter(function(o){return o&&TI[o.team]});
+    h+='<div class="sec"><h2>Tus ofertas</h2></div>'+(offers.length?'<div class="offers">'+offers.map(function(o){return offerCard(m,o,me)}).join('')+'</div>':'<div class="note">No hay ofertas ahora mismo.</div>')
+     +'<div class="btns"><button class="btn ghost" type="button" data-act="renew"'+(canWrite()?'':' disabled')+'>Pedir otras ofertas</button></div>'}
+  return h}
+
+/* ---- gestión ---- */
+function suggestMapChamp(obj,m){var map={},used={};obj.cls.forEach(function(r){if(!r[7])return;
+  var f=m.players.filter(function(p){return p.tag&&!used[p.uid]&&String(p.tag).toLowerCase()===String(r[1]).toLowerCase()})[0];
+  if(f){map[r[8]]=f.uid;used[f.uid]=1}});return map}
+function showImp(){var box=$('#imp');if(!box)return;var I=S.imp;if(!I){box.innerHTML='';return}
+  var m=getModel(),o=I.obj,w=o.cls[0],hum=o.cls.filter(function(r){return r[7]});
+  var used={};Object.keys(I.map).forEach(function(k){if(I.map[k])used[I.map[k]]=(used[I.map[k]]||0)+1});
+  var dupe=Object.keys(used).some(function(k){return used[k]>1}),any=Object.keys(used).length>0;
+  var sel=function(r){return '<label class="fld"><span>P'+r[0]+' · '+esc(nice(r[1]))+'</span><select data-act="cmap" data-ci="'+r[8]+'" id="cm-'+r[8]+'"><option value="">Invitado sin cuenta</option>'+m.players.map(function(p){return '<option value="'+esc(p.uid)+'"'+(I.map[r[8]]===p.uid?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></label>'};
+  box.innerHTML='<div class="card" style="background:var(--surface2)"><h4>Carrera leída</h4><p><b>'+esc(gpName(o.tr))+'</b> · ganó '+esc(nice(w[1]))+' · '+o.cls.length+' coches · '+hum.length+' '+plural(hum.length,'humano','humanos')+'</p>'
+   +'<div class="cmap" style="margin-top:10px">'+hum.map(sel).join('')+'</div>'+(hum.length?'':'<p class="muted">El código no marca ningún piloto humano. Probad con la telemetría en pública.</p>')
+   +(dupe?'<p class="muted" style="margin-top:8px">Has elegido el mismo piloto para dos coches.</p>':'')
+   +'<div class="btns" style="margin-top:12px"><button class="btn" type="button" data-act="savecode"'+(any&&!dupe&&canWrite()?'':' disabled')+'>Guardar carrera</button><button class="btn ghost" type="button" data-act="cancelcode">Descartar</button></div></div>'}
+function sesionCard(){return window.fbSession?'<section class="card"><h4>Sesión</h4><p class="muted" style="margin-bottom:10px">Conectado como '+esc(window.fbSession.email)+'</p><button class="btn ghost" type="button" data-act="fbout">Cerrar sesión</button></section>':''}
+function viewGestion(m){var L=S.league,dis=S.db?'':' disabled',h='',w=canWrite()?'':' disabled';
+  h+='<section class="card"><h4>'+(L?'Campeonato':'Crear el campeonato')+'</h4><form id="league-form" autocomplete="off"><label class="fld"><span>Nombre</span><input id="l-name" type="text" maxlength="40" required value="'+esc(L?L.name:'')+'" placeholder="Copa de los sábados"></label>'
+   +'<label class="fld"><span>Temporada</span><input id="l-season" type="number" inputmode="numeric" min="1950" max="2100" value="'+esc(L?L.season:2025)+'"></label><div class="btns"><button class="btn" type="submit"'+dis+'>'+(L?'Guardar':'Crear campeonato')+'</button></div></form></section>';
+  if(!L)return h+'<p class="muted">Cuando exista el campeonato podréis cargar carreras desde aquí.</p>'+sesionCard();
+  h+=readOnly();
+  h+='<details class="card" open><summary>Cargar una carrera con el puente</summary><div class="stack"><ol class="steps"><li>En un PC, ejecutad <code>python f1_puente.py</code> y jugad la carrera. Al acabar, copia un código.</li>'
+   +'<li>En F1 25, Ajustes › Telemetría: UDP sí, difusión no, IP <code>127.0.0.1</code>, puerto <code>20777</code>, formato <code>2025</code>. Todos los jugadores con telemetría en pública.</li><li>Pegad el código aquí y decid qué coche es de cada uno.</li></ol>'
+   +'<label class="fld"><span>Código del puente</span><textarea id="code" placeholder="F1C1.…"'+w+'></textarea></label><div class="btns"><button class="btn" type="button" data-act="readcode"'+w+'>Leer código</button></div><div id="imp"></div></div></details>';
+  var rows=m.players.map(function(p){return '<div class="card" style="background:var(--surface2)"><div class="row3"><b class="lbl" style="grid-column:1/-1;color:var(--ink)">'+esc(p.name)+'</b>'
+   +'<label class="fld"><span>Llegada</span><input id="mm-'+esc(p.uid)+'-pos" type="number" inputmode="numeric" min="1" max="22" data-mm="'+esc(p.uid)+'"></label><label class="fld"><span>Salida</span><input id="mm-'+esc(p.uid)+'-grid" type="number" inputmode="numeric" min="0" max="22"></label><label class="fld"><span>Puntos</span><input id="mm-'+esc(p.uid)+'-pts" type="number" inputmode="numeric" min="0" max="26" value="0"></label></div>'
+   +'<label class="fld" style="margin-top:8px"><span>Estado</span><select id="mm-'+esc(p.uid)+'-st"><option value="F">Terminó</option><option value="R">Abandonó</option><option value="D">Descalificado</option></select></label></div>'}).join('');
+  h+='<details class="card"><summary>A mano</summary><form id="manual" autocomplete="off"><label class="fld"><span>Circuito</span><select id="m-track">'+tracksOptions(m.rp.pv.trackId)+'</select></label>'
+   +(rows||'<p class="muted">Todavía no hay pilotos.</p>')+'<p class="muted">Deja vacía la llegada de quien no corra.</p><div class="btns"><button class="btn" type="submit"'+(m.players.length&&canWrite()?'':' disabled')+'>Guardar carrera</button></div></form></details>';
+  h+='<details class="card"><summary>Parrilla de pilotos reales</summary><form id="grid-form" autocomplete="off"><p class="muted" style="margin-bottom:10px">Los jugadores ocupan los asientos de estos pilotos. Cambia un nombre si tu juego tiene otra alineación.</p><div class="cmap">'
+   +[0,1,2,3,4,5,6,7,8,9].map(function(t){return '<div class="gteam"><b class="lbl" style="color:var(--ink)">'+dot(t)+esc(teamName(t))+'</b><label class="fld"><span>Asiento 1</span><input id="g-'+t+'-0" type="text" maxlength="30" value="'+esc(m.realOf(t,1))+'"'+w+'></label><label class="fld"><span>Asiento 2</span><input id="g-'+t+'-1" type="text" maxlength="30" value="'+esc(m.realOf(t,2))+'"'+w+'></label></div>'}).join('')
+   +'</div><div class="btns" style="margin-top:12px"><button class="btn" type="submit"'+w+'>Guardar parrilla</button><button class="btn ghost" type="button" data-act="gridreset"'+w+'>Restaurar la de 2025</button></div></form></details>';
+  var rs=S.races.map(function(r,i){var arm=S.delArm===r.id;return '<tr><td class="n">'+(i+1)+'</td><td>'+esc(trackName(r.trackId))+'</td><td>'+(r.src==='auto'?'Puente':'A mano')+'</td><td class="n"><button class="btn sm '+(arm?'danger':'ghost')+'" type="button" data-act="delrace" data-id="'+esc(r.id)+'"'+w+'>'+(arm?'Confirmar':'Borrar')+'</button></td></tr>'}).join('');
+  h+='<section class="card"><h4>Carreras guardadas</h4><div class="tw"><table class="compact"><thead><tr><th class="n">R</th><th>Circuito</th><th>Origen</th><th></th></tr></thead><tbody>'+(rs||'<tr><td colspan="4" class="muted">Ninguna todavía.</td></tr>')+'</tbody></table></div></section>';
+  h+=sesionCard();
+  var ps=m.players.map(function(p){var s=m.seatOf[p.uid],a1=S.delArm==='seat:'+p.uid,a2=S.delArm==='pl:'+p.uid;
+    return '<tr><td>'+esc(p.name)+'</td><td>'+(s?dot(s.team)+esc(teamName(s.team)):'<span class="muted">sin equipo</span>')+'</td><td class="n">'+(s?'<button class="btn sm '+(a1?'danger':'ghost')+'" type="button" data-act="freeseat" data-uid="'+esc(p.uid)+'"'+w+'>'+(a1?'Confirmar':'Liberar')+'</button> ':'')
+    +'<button class="btn sm '+(a2?'danger':'ghost')+'" type="button" data-act="delplayer" data-uid="'+esc(p.uid)+'"'+w+'>'+(a2?'Confirmar':'Borrar')+'</button></td></tr>'}).join('');
+  h+='<section class="card"><h4>Pilotos y asientos</h4><div class="tw"><table class="compact"><thead><tr><th>Piloto</th><th>Equipo</th><th></th></tr></thead><tbody>'+(ps||'<tr><td colspan="3" class="muted">Nadie se ha apuntado.</td></tr>')+'</tbody></table></div></section>';
+  return h}
+var VIEWS={portada:viewPortada,noticias:viewNoticias,campeonato:viewCampeonato,parrilla:viewParrilla,piloto:viewPiloto,gestion:viewGestion};
+
+/* ---- render ---- */
+function ready(){return S.noDb||S.slow||(S.loaded.l&&S.loaded.p&&S.loaded.s&&S.loaded.r)}
+function render(){var m=getModel();setHeader(m);
+  document.querySelectorAll('.tabs a').forEach(function(a){if(a.dataset.tab===S.tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  var v=$('#view');if(!ready()){v.innerHTML='<div class="note">Cargando el campeonato…</div>';return}
+  var pre=S.noDb?'<div class="note warn">No se puede conectar con los datos compartidos. '+(window.FB_MODE?'Revisa la configuración de Firebase y tu conexión.':'Inicia sesión en Claude y vuelve a abrir la página.')+'</div>':(S.slow&&!(S.loaded.l&&S.loaded.p&&S.loaded.s&&S.loaded.r)?'<div class="note warn">Los datos compartidos tardan en responder. Puede que lo que ves no esté actualizado.</div>':'');
+  v.innerHTML=pre+VIEWS[S.tab](m);
+  if(S.tab==='gestion'){wireManual();if(S.imp)showImp()}}
+function onData(){bump();
+  if(typing()){setHeader(getModel());return}
+  if(S.tab==='gestion'&&(S.imp||($('#code')&&$('#code').value))){setHeader(getModel());return}
+  if(ready()&&!S.redirected){var m=getModel();
+    if(S.tab==='portada'&&canWrite()){if(!m.L){S.redirected=true;location.hash='#gestion';return}
+      if(!m.me&&!S.spectate){S.redirected=true;location.hash='#piloto';return}}}
+  render()}
+function route(){var h=(location.hash||'').replace('#','');S.tab=TABS.indexOf(h)>=0?h:'portada';S.delArm=null;render();window.scrollTo(0,0)}
+window.addEventListener('hashchange',route);
+function wireManual(){var m=getModel();m.players.forEach(function(p){var pos=$('#mm-'+p.uid+'-pos'),st=$('#mm-'+p.uid+'-st'),pts=$('#mm-'+p.uid+'-pts');if(!pos)return;var touched=false;
+  pts.addEventListener('input',function(){touched=true});var upd=function(){if(!touched)pts.value=computePts(+pos.value,st.value)};pos.addEventListener('input',upd);st.addEventListener('change',upd)})}
+
+/* ---- escritura ---- */
+function rd(id,def){var e=$('#'+id),v=e?parseInt(e.value,10):NaN;return isNaN(v)?def:v}
+async function claimSeat(team,uid,role,only){
+  if(S.db.transact){for(var k=1;k<=2;k++){if(only&&k!==only)continue;
+    var res=await S.db.transact('seats/'+team+'-'+k,function(d){if(d&&d.uid===uid)return {done:true};if(!d||!d.uid)return {done:true,write:{team:team,n:k,uid:uid,role:role||'tit',at:Date.now()}};return {done:false}});
+    if(res&&res.done)return k}
+    return 0}
+  for(var n=1;n<=2;n++){if(only&&n!==only)continue;var ref=S.db.doc('seats/'+team+'-'+n);
+    var g=await ref.acquire({holder:uid,ttlMs:4000});
+    if(!g.acquired){await sleep(1000);g=await ref.acquire({holder:uid,ttlMs:4000});if(!g.acquired)continue}
+    var snap=await ref.get(),d=snap.exists?snap.data():null;
+    if(d&&d.uid===uid)return n;
+    if(!d||!d.uid){await ref.set({team:team,n:n,uid:uid,role:role||'tit',at:Date.now()});return n}}
+  return 0}
+async function act(e){var t=e.target.closest('[data-act]');if(!t||t.disabled)return;var a=t.dataset.act,m=getModel();
+  try{
+  if(a==='startob'){S.spectate=false;if(t.tagName==='A')return;render()}
+  else if(a==='spectate'){S.spectate=true}
+  else if(a==='seg'){S.seg=t.dataset.v;render()}
+  else if(a==='obnext'){var er=obCheck(S.ob);if(er)return flash(er,'warn');S.ob.step++;render();window.scrollTo(0,0)}
+  else if(a==='obback'){S.ob.step--;render();window.scrollTo(0,0)}
+  else if(a==='obfinish'){var er2=obCheck(S.ob);if(er2)return flash(er2,'warn');if(!S.db||!m.L)throw new Error('Falta el campeonato. Crealo en Gestión.');
+    var v=S.ob.v,p={origin:v.origin,exp:v.exp,academy:v.academy,backing:v.backing,style:v.style,str:v.str.slice(0,2),weak:v.weak,level:v.level,persona:v.persona,goal:v.goal,dream:v.dream};
+    var offers=genOffers(p,m.L.seed,S.uid,0,teamsFull(m.teamSeats));
+    await S.db.doc('players/'+S.uid).set({uid:S.uid,name:v.name.trim().slice(0,24),num:parseInt(v.num,10),nat:v.nat,tag:v.tag.trim().slice(0,30),bio:v.bio.trim().slice(0,140),p:p,offers:offers,rev:0,at:Date.now()});
+    S.ob=null;flash('Piloto creado. Estas son tus ofertas.');location.hash='#piloto';bump();render()}
+  else if(a==='sign'){if(m.seatOf[S.uid])throw new Error('Ya tienes equipo. Rescinde el contrato antes de firmar otro.');
+    var team=+t.dataset.team,n=await claimSeat(team,S.uid,t.dataset.role,+t.dataset.n||0);if(!n)throw new Error('Ese asiento ya está ocupado. Elige otro o pide otras ofertas.');flash('Contrato firmado con '+teamName(team)+'.')}
+  else if(a==='answer'){var qid=t.dataset.qid,idx=+t.dataset.idx;if(!m.me||S.press[qid]||S.busy)return;
+    var lr=m.rp.rounds[m.rp.rounds.length-1],lp=lr&&lr.P.filter(function(p){return p.uid===S.uid})[0],qq=lp&&lp.q.filter(function(q){return q.id===qid})[0];
+    if(!qq||!qq.opts[idx])throw new Error('Esa pregunta ya no está abierta.');
+    var dd={race:lr.race.id,uid:S.uid,k:+t.dataset.k,idx:idx,at:Date.now()};S.busy=true;S.press[qid]=dd;bump();render();
+    try{await S.db.doc('press/'+qid).set(dd)}catch(e1){delete S.press[qid];bump();render();throw e1}finally{S.busy=false}}
+  else if(a==='rivnew'||a==='rivback'){var v=a==='rivback'?t.dataset.uid:($('#rv-target')||{}).value;if(!v)throw new Error('Elige a quién quieres retar.');if(!m.me)return;
+    if(m.rp.riv.filter(function(x){return x.a===S.uid}).length>=3)throw new Error('Ya tienes tres rivalidades. Termina una para declarar otra.');
+    if(isAi(v)){if(!m.aiPool.some(function(p){return 'ai:'+p.name===v}))throw new Error('Ese piloto ya no está en la parrilla.')}else if(!m.by[v]||v===S.uid)throw new Error('Ese piloto no existe.');
+    var rid=S.uid+'-'+(isAi(v)?'ai_'+slug(v.slice(3)):v);if(S.rivs[rid])throw new Error('Ya tienes esa rivalidad.');
+    await S.db.doc('rivalries/'+rid).set({a:S.uid,t:v,at:Date.now(),n0:S.races.length});flash('Rivalidad declarada contra '+eName(m,v)+'. Cuenta desde la próxima carrera.')}
+  else if(a==='rivend'){var rv=t.dataset.id,rk2='rv:'+rv,rd0=S.rivs[rv];if(!rd0||(rd0.a!==S.uid&&rd0.t!==S.uid))return;if(S.delArm!==rk2){S.delArm=rk2;render();return}S.delArm=null;await S.db.doc('rivalries/'+rv).delete();flash('Rivalidad terminada.')}
+  else if(a==='fbout'){if(window.fbSession)await window.fbSession.signOut()}
+  else if(a==='gridreset'){if(!m.L)return;var gr={};for(var q2=0;q2<=9;q2++)gr[q2]=REAL_GRID[q2].slice();await S.db.doc('league/main').update({grid:gr});flash('Parrilla de 2025 restaurada.')}
+  else if(a==='unsign'){var s=m.seatOf[S.uid];if(!s)return;if(S.delArm!=='unsign'){S.delArm='unsign';render();return}S.delArm=null;await S.db.doc('seats/'+s.id).delete();flash('Contrato rescindido.')}
+  else if(a==='renew'){var me=m.me;if(!me)return;var rev=(me.rev||0)+1;if(rev>6)throw new Error('Ya has pedido muchas ofertas. Espera a que cambie la parrilla.');
+    var no=genOffers(me.p||{},m.L.seed,S.uid,rev,teamsFull(m.teamSeats));await S.db.doc('players/'+S.uid).update({offers:no,rev:rev});flash('Ofertas nuevas.')}
+  else if(a==='readcode'){var obj=decodeCode($('#code').value);if(obj.sid&&S.races.some(function(r){return r.sid===obj.sid}))throw new Error('Esa carrera ya está cargada.');
+    S.imp={obj:obj,map:suggestMapChamp(obj,m)};showImp()}
+  else if(a==='cancelcode'){S.imp=null;showImp()}
+  else if(a==='savecode'){var I=S.imp,rec=champRaceFromCode(I.obj,I.map);if(S.races.some(function(r){return r.id===rec.id}))throw new Error('Esa carrera ya está cargada.');
+    await S.db.doc('races/'+rec.id).set(rec);
+    for(var ci in I.map){var uid=I.map[ci],pl=m.by[uid];if(pl&&!pl.tag){var row=I.obj.cls.filter(function(r){return String(r[8])===ci})[0];if(row)await S.db.doc('players/'+uid).update({tag:String(row[1]).slice(0,30)})}}
+    S.imp=null;$('#code').value='';showImp();flash('Carrera guardada. Ya hay noticias nuevas.');onData()}
+  else if(a==='delrace'){var id=t.dataset.id;if(S.delArm!==id){S.delArm=id;render();return}S.delArm=null;await S.db.doc('races/'+id).delete();flash('Carrera borrada.')}
+  else if(a==='freeseat'){var u=t.dataset.uid,k='seat:'+u;if(S.delArm!==k){S.delArm=k;render();return}S.delArm=null;var ss=m.seatOf[u];if(ss)await S.db.doc('seats/'+ss.id).delete();flash('Asiento liberado.')}
+  else if(a==='delplayer'){var u2=t.dataset.uid,k2='pl:'+u2;if(S.delArm!==k2){S.delArm=k2;render();return}S.delArm=null;var s2=m.seatOf[u2];if(s2)await S.db.doc('seats/'+s2.id).delete();
+    for(var rid2 in S.rivs){if(S.rivs[rid2].a===u2||S.rivs[rid2].t===u2)await S.db.doc('rivalries/'+rid2).delete()}
+    await S.db.doc('players/'+u2).delete();flash('Piloto borrado.')}
+  }catch(err){flash(err&&err.message?err.message:'No se ha podido completar la acción.','warn')}}
+document.addEventListener('click',act);
+function setOb(t){var k=t.dataset.ob,o=S.ob;if(!o)return;
+  if(t.type==='checkbox'){var a=o.v[k]||[];if(t.checked){if(a.length>=2){t.checked=false;flash('Elige solo dos puntos fuertes.','warn');return}a.push(t.value)}else a=a.filter(function(x){return x!==t.value});o.v[k]=a}
+  else o.v[k]=t.value}
+document.addEventListener('input',function(e){var t=e.target;if(t.dataset&&t.dataset.ob&&t.type!=='radio'&&t.type!=='checkbox')setOb(t)});
+document.addEventListener('change',async function(e){var t=e.target;
+  try{
+  if(t.dataset&&t.dataset.ob){setOb(t)}
+  else if(t.dataset&&t.dataset.act==='cmap'&&S.imp){S.imp.map[t.dataset.ci]=t.value;showImp()}
+  else if(t.id==='nextSel'&&canWrite()){var n=getModel().rp.pv.n;await S.db.doc('league/main').update({nextN:n,nextId:+t.value})}
+  }catch(err){flash(err&&err.message?err.message:'No se ha podido guardar.','warn')}});
+document.addEventListener('submit',async function(e){e.preventDefault();var f=e.target,m=getModel();
+  try{
+  if(f.id==='league-form'){if(!S.db)throw new Error('No hay conexión con los datos compartidos.');var name=$('#l-name').value.trim(),season=rd('l-season',2025);if(!name)throw new Error('Ponle un nombre al campeonato.');
+    var existed=!!S.league;
+    if(existed)await S.db.doc('league/main').update({name:name,season:season});
+    else{await S.db.doc('league/main').set({name:name,season:season,seed:Math.random().toString(36).slice(2,8),createdAt:Date.now()})}
+    flash(existed?'Guardado.':'Campeonato creado.');if(!existed)location.hash='#piloto'}
+  else if(f.id==='grid-form'){if(!m.L||!canWrite())throw new Error('Necesitas acceso de escritura.');var gg={};
+    for(var t3=0;t3<=9;t3++){var a1=$('#g-'+t3+'-0').value.trim(),a2=$('#g-'+t3+'-1').value.trim();if(!a1||!a2)throw new Error('Falta un nombre en '+teamName(t3)+'.');if(normName(a1)===normName(a2))throw new Error('Los dos pilotos de '+teamName(t3)+' no pueden ser el mismo.');gg[t3]=[a1.slice(0,30),a2.slice(0,30)]}
+    await S.db.doc('league/main').update({grid:gg});flash('Parrilla guardada.')}
+  else if(f.id==='edit-form'){var nm=$('#ed-name').value.trim();if(!nm)throw new Error('El nombre no puede estar vacío.');var num=rd('ed-num',0);if(num<1||num>99)throw new Error('El número debe estar entre 1 y 99.');
+    await S.db.doc('players/'+S.uid).update({name:nm.slice(0,24),num:num,tag:$('#ed-tag').value.trim().slice(0,30),bio:$('#ed-bio').value.trim().slice(0,140)});flash('Guardado.')}
+  else if(f.id==='manual'){if(!canWrite())throw new Error('Necesitas acceso de escritura.');
+    var rows=[],used={},k=0;
+    m.players.forEach(function(p){var pos=rd('mm-'+p.uid+'-pos',0);if(!pos)return;var st=$('#mm-'+p.uid+'-st').value;
+      if(st==='F'){if(used[pos])throw new Error('Dos pilotos no pueden terminar en la misma posición.');used[pos]=1}
+      var s=m.seatOf[p.uid];rows.push([pos,p.name,s?s.team:-1,rd('mm-'+p.uid+'-grid',0),rd('mm-'+p.uid+'-pts',0),st,0,1,100+k,p.uid]);k++});
+    if(!rows.length)throw new Error('Pon la llegada de al menos un piloto.');
+    rows.sort(function(a,b){return a[0]-b[0]});var map={};rows.forEach(function(r){map[r[8]]=r[9];r.pop()});
+    var id='m_'+Date.now().toString(36);
+    await S.db.doc('races/'+id).set({id:id,sid:'',at:Date.now(),trackId:+$('#m-track').value,laps:0,src:'manual',stype:15,clsj:JSON.stringify(rows),evj:'{}',map:map});
+    f.reset();flash('Carrera guardada.');location.hash='#portada'}
+  }catch(err){flash(err&&err.message?err.message:'No se ha podido guardar.','warn')}});
+
+/* ---- datos compartidos ---- */
+async function start(){
+  S.uid=localUid();route();
+  var timer=setTimeout(function(){S.slow=true;render()},10000);
+  if(!window.claude||!window.claude.use){S.noDb=true;clearTimeout(timer);render();return}
+  var db=null,user=null;
+  try{db=await window.claude.use('db')}catch(e){}
+  try{user=await window.claude.use('user')}catch(e){}
+  if(!db){S.noDb=true;clearTimeout(timer);render();return}
+  S.db=db;
+  try{if(user&&user.id){var id=await user.id();if(id)S.uid=id}}catch(e){}
+  try{if(user&&user.can)S.canWrite=await user.can('data.write')}catch(e){}
+  var done=function(k){S.loaded[k]=1;if(S.loaded.l&&S.loaded.p&&S.loaded.s&&S.loaded.r)clearTimeout(timer);S.slow=false;onData()};
+  var fail=function(){S.slow=true;render()};
+  db.doc('league/main').onSnapshot(function(s){S.league=s.exists?s.data():null;done('l')},fail);
+  db.collection('players').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=d.data()});S.players=o;done('p')},fail);
+  db.collection('seats').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=d.data()});S.seats=o;done('s')},fail);
+  db.collection('press').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=d.data()});S.press=o;onData()},function(){});
+  db.collection('rivalries').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=d.data()});S.rivs=o;onData()},function(){});
+  db.collection('races').onSnapshot(function(q){S.races=q.docs.map(function(d){return normChampRace(d.data(),d.id)}).sort(function(x,y){return x.at-y.at});done('r')},fail)}
+start();
+})();
+
+</script>
+</body>
+</html>
