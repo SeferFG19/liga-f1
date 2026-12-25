@@ -244,6 +244,25 @@ fieldset.plain{border:0;padding:0}
 .rvrow:first-of-type{border-top:0}
 .rvnew{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .gteam{display:flex;flex-direction:column;gap:8px}
+/* ---- resultados a mano ---- */
+.mlist{display:flex;flex-direction:column}
+.mrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.7fr);gap:6px 8px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}
+.mrow.pl{box-shadow:inset 3px 0 0 var(--accent);padding-left:10px}
+.mrow .mn{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
+.mrow label{min-width:0}
+.mrow label span{display:block;font:500 .68rem/1.6 var(--f-mono);color:var(--ink2)}
+.mrow input,.mrow select{padding:8px}
+@media(min-width:780px){.mrow{grid-template-columns:minmax(0,1fr) 80px 80px 80px 150px;align-items:center}.mrow .mn{grid-column:auto}}
+/* ---- representante ---- */
+.agm{padding:10px 12px;border-left:3px solid var(--line);background:var(--surface2);border-radius:0 5px 5px 0;margin-top:8px}
+.agm.hot{border-left-color:var(--accent)}
+.agm p{margin-top:2px;overflow-wrap:anywhere}
+.chat{display:flex;flex-direction:column;gap:8px}
+.bub{align-self:flex-start;max-width:85%;padding:10px 12px;border-radius:5px;background:var(--surface2);border:1px solid var(--line);overflow-wrap:anywhere}
+.bub.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.react{font-size:.92rem;color:var(--ink2);padding-left:12px;border-left:2px solid var(--line)}
+.react.good{border-color:var(--good)}.react.bad{border-color:var(--bad)}
+#reunion,#man-card{scroll-margin-top:110px}
 
 </style>
 </head>
@@ -258,6 +277,7 @@ fieldset.plain{border:0;padding:0}
         <a href="#campeonato" data-tab="campeonato">Campeonato</a>
         <a href="#parrilla" data-tab="parrilla">Parrilla</a>
         <a href="#piloto" data-tab="piloto">Mi piloto</a>
+        <a href="#agente" data-tab="agente">Representante</a>
         <a href="#gestion" data-tab="gestion">Gestión</a>
       </nav>
     </div>
@@ -327,6 +347,13 @@ var DB={
     onSnapshot:function(next,err){return ref.onSnapshot(function(s){next(snapDoc(s))},function(e){fail(e);if(err)err(e)})}}},
   collection:function(path){var c=fs.collection(path);return {
     onSnapshot:function(next,err){return c.onSnapshot(function(q){next({docs:q.docs.map(snapDoc)})},function(e){fail(e);if(err)err(e)})}}},
+  /* Cambio de equipo en una sola operación: o se hace todo o no se hace nada. */
+  moveSeat:function(o){var to=fs.doc(o.to),mv=fs.doc(o.move),from=o.from&&o.from!==o.to?fs.doc(o.from):null;
+    return fs.runTransaction(async function(tx){var a=await tx.get(to),b=await tx.get(mv),c=from?await tx.get(from):null;
+      if(b.exists)throw new Error('Ya has tomado tu decisión en este mercado.');
+      if(a.exists&&a.data().uid&&a.data().uid!==o.uid)throw new Error('Otro jugador acaba de ocupar ese asiento.');
+      if(c&&c.exists&&c.data().uid===o.uid)tx.delete(from);
+      tx.set(to,o.seat);tx.set(mv,o.moveDoc)})},
   transact:function(path,fn){var ref=fs.doc(path);
     return fs.runTransaction(function(tx){return tx.get(ref).then(function(s){var r=fn(s.exists?s.data():null)||{};if(r.write)tx.set(ref,r.write);return r})})}};
 var USERAPI={id:function(){return Promise.resolve(USER.uid)},can:function(){return Promise.resolve(true)}};
@@ -353,15 +380,6 @@ function pick(rng,arr){return arr[Math.floor(rng()*arr.length)]}
 function fill(t,v){return String(t).replace(/\{(\w+)\}/g,function(m,k){return v[k]!==undefined?v[k]:m})}
 function shuffleIdx(n,seed){var r=rngFrom('ord:'+seed),a=[],i,j,t;for(i=0;i<n;i++)a.push(i);for(i=n-1;i>0;i--){j=Math.floor(r()*(i+1));t=a[i];a[i]=a[j];a[j]=t}return a}
 
-
-function decodeCode(text){
-  var mm=/F1C1\.([A-Za-z0-9_-]+)/.exec(String(text||''));
-  if(!mm)throw new Error('El código debe empezar por F1C1. Copiadlo entero desde el puente.');
-  var t=mm[1].replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';
-  var bin;try{bin=atob(t)}catch(e){throw new Error('El código está incompleto o tiene caracteres de más. Copiadlo otra vez.')}
-  var obj;try{obj=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,function(ch){return ch.charCodeAt(0)})))}catch(e){throw new Error('No se puede leer el código. ¿Está completo?')}
-  if(!obj||obj.v!==1||!Array.isArray(obj.cls)||!obj.cls.length)throw new Error('Este código no trae clasificación.');
-  obj.sid=String(obj.sid||'');return obj}
 
 /* ================= MOTOR DEL CAMPEONATO ================= */
 var ORIGINS=[['f2campeon','Campeón de F2',5],['f2top','Entre los cinco primeros de F2',4.2],['f2','Pelotón de F2',3.3],['f3campeon','Campeón de F3',3.8],['f3','F3',2.8],['regional','Fórmula Regional o F4',2],['karting','Salto directo desde el karting',1.4],['otra','Otra categoría (IndyCar, WEC, Fórmula E…)',3],['reserva','Piloto reserva y de simulador',2.5]];
@@ -410,7 +428,8 @@ function fitFor(p,team,rng){var t=TI[team],b={},tg=[0,8,5.8,3.8][t.tier],merit=m
   return {team:team,tier:t.tier,fit:fit,why:why}}
 function genOffers(p,seed,uid,rev,full){
   var rng=rngFrom(seed+':o:'+uid+':'+(rev||0)),list=[],t;
-  for(t=0;t<=9;t++){if(full&&full[t])continue;list.push(fitFor(p,t,rng))}
+  /* Los equipos grandes (tier 1) no fichan a debutantes: solo llegan a través del representante. */
+  for(t=0;t<=9;t++){if((full&&full[t])||TI[t].tier===1)continue;list.push(fitFor(p,t,rng))}
   list.sort(function(a,b){return b.fit-a.fit});
   var pool=list.filter(function(x){return x.fit>=1});if(pool.length<3)pool=list.slice(0,3);
   var out=[];if(pool.length){out.push(pool[0]);
@@ -692,10 +711,127 @@ function normChampRace(d,id){var r=Object.assign({},d);r.id=id;r.at=r.at||0;
   try{r.rows=JSON.parse(r.clsj||'[]')}catch(e){r.rows=[]}
   try{r.ev=JSON.parse(r.evj||'{}')||{}}catch(e){r.ev={}}
   r.map=r.map||{};if(!Array.isArray(r.rows))r.rows=[];return r}
-function champRaceFromCode(obj,mapping,teamOfUid){
-  var map={};Object.keys(mapping).forEach(function(ci){if(mapping[ci])map[ci]=mapping[ci]});
-  return {id:'r_'+obj.sid,sid:obj.sid,at:obj.t?obj.t*1000:Date.now(),trackId:obj.tr,laps:obj.lap||0,src:'auto',stype:obj.st||15,
-    clsj:JSON.stringify(obj.cls),evj:JSON.stringify(obj.ev||{}),map:map}}
+
+/* ================= REPRESENTANTE, MERCADO Y REUNIONES ================= */
+/* Todo se calcula a partir de los resultados; en la base de datos solo se guardan
+   las respuestas de cada reunión (meetings) y las decisiones de mercado (moves). */
+var AGENTS=[
+ {name:'Marta Salvatierra',st:'Directa y sin rodeos',hi:'Yo no endulzo nada: te digo lo que hay y luego lo arreglamos.'},
+ {name:'Bruno Castellani',st:'Negociador paciente',hi:'En este paddock gana quien sabe esperar. Tú corre; del teléfono me ocupo yo.'},
+ {name:'Nadia Ferrer',st:'Analista de datos',hi:'Cada carrera es un número en tu contrato. Vamos a hacer que suban.'},
+ {name:'Óscar Lindholm',st:'Cercano y optimista',hi:'He visto llegar a mucha gente a la F1. Lo tuyo puede ser grande.'}];
+function agentOf(L,uid){return AGENTS[Math.floor(rngFrom(String(L&&L.seed||'x').split('#')[0]+':ag:'+uid)()*AGENTS.length)]}
+var seasonLen=function(L){var n=+(L&&L.nr);return n>=4?n:24};
+/* Dos ventanas: a mitad de temporada (dura dos carreras) y al terminar la última. */
+function marketWindow(L,n){var N=seasonLen(L),half=Math.ceil(N/2),close=Math.min(half+2,N),per=n<close?'mid':'end';
+  return {N:N,half:half,close:close,per:per,open:per==='mid'?n>=half:n>=N,opensAt:per==='mid'?half:N,name:per==='mid'?'mitad de temporada':'final de temporada'}}
+var INT_MEET=60,INT_WATCH=45,MAX_MEET=3,NEED=[0,72,50,35];
+/* Interés de cada equipo (0-100) carrera a carrera. */
+function marketFor(rounds,pl,uid,curTeam,seed){
+  var p=(pl&&pl.p)||{},form=35,races=0,I={},hist=[],t,noise={};
+  for(t=0;t<=9;t++)noise[t]=(rngFrom(seed+':int:'+uid+':'+t)()-.5)*14;
+  var calc=function(team,fame,conf){var o={},my=team>=0?tierOf2(team):3;
+    for(var k=0;k<=9;k++){if(k===team)continue;var T=TI[k],v=50+(form-NEED[T.tier])*1.5+(fame-30)*.3+noise[k];
+      if(T.like.indexOf(p.style)>=0)v+=6;if(String(p.academy)===String(k)&&p.academy!=='')v+=10;
+      if((SIS[p.academy]||[]).indexOf(k)>=0)v+=4;
+      if(T.tier>my)v+=conf<35?8:-12;
+      if(T.tier===1&&races<4)v=Math.min(v,INT_MEET-6);
+      o[k]=clamp(v)}return o};
+  rounds.forEach(function(r){var me=r.P.filter(function(x){return x.uid===uid})[0];if(!me)return;
+    var cars=Math.max(20,r.race.rows.length),q=me.st==='F'?Math.max(0,1-(me.pos-1)/(cars-1)):0,ex=1-EXPV[tierOf2(me.team)];
+    form=form*.8+20*(.55*q+.45*Math.max(0,Math.min(1,.5+q-ex)));races++;
+    var prev=I;I=calc(me.team,r.M[uid].f,r.M[uid].c);
+    var up=[],down=[];Object.keys(I).forEach(function(k){var a=prev[k]||0;if(I[k]>=INT_MEET&&a<INT_MEET)up.push(+k);else if(I[k]<INT_WATCH&&a>=INT_MEET)down.push(+k)});
+    hist.push({n:r.n,up:up,down:down})});
+  if(races){var lm=rounds[rounds.length-1].M[uid];I=calc(curTeam,lm.f,lm.c)}
+  var fame=races?rounds[rounds.length-1].M[uid].f:30;
+  return {form:Math.round(form),I:I,hist:hist,races:races,value:Math.max(.5,Math.round((form*form/220+fame/12)*10)/10)}}
+
+/* ---- consejos ---- */
+var TIP={clasif:'dedica la próxima sesión solo a vueltas rápidas con poca gasolina',salida:'practica salidas: diez seguidas antes de cada carrera',lluvia:'rueda en mojado aunque no toque; se nota cuando llega',adelanta:'prepara el adelantamiento una curva antes en vez de lanzarte al final de recta',neum:'suelta antes el acelerador en las curvas largas y verás cómo aguantan las gomas',const:'busca diez vueltas en la misma décima antes que una vuelta espectacular',presion:'cuando te presionen, repite tus referencias de frenada y olvídate del espejo',defensa:'elige una sola línea defensiva y cierra pronto'};
+function adviceFor(r,uid,pl,prevs,nextGp,isLast){
+  var me=r.P.filter(function(x){return x.uid===uid})[0];if(!me)return [];
+  var M=r.M[uid],p=(pl&&pl.p)||{},out=[],add=function(t,b){out.push({title:t,body:b})},rng=rngFrom(r.race.id+':adv:'+uid),cars=r.race.rows.length;
+  var dn=0,i;for(i=prevs.length-1;i>=0;i--){var q=prevs[i].P.filter(function(x){return x.uid===uid})[0];if(!q||q.st==='F')break;dn++}
+  if(me.st!=='F'){
+    if(dn>=1)add((dn+1)+' carreras seguidas sin acabar','Ahora mismo lo único que te pido es ver la bandera a cuadros. Un P12 vale más que otro abandono cuando voy a negociar.');
+    else add('Un abandono no te define','Pasa página, pero revisa qué ocurrió. En la próxima, las cinco primeras vueltas con margen.')}
+  else if(me.pos===1)add('Hoy el teléfono arde',pick(rng,['Disfrútalo y mantén la cabeza fría. Una victoria abre puertas; dos seguidas las tiran abajo.','Ganar es la mejor negociación que existe. No cambies nada de tu rutina.']));
+  else if(me.pos<=3)add('Podio: guarda bien esta foto','La voy a enseñar en cada despacho. Ahora toca repetirlo: la regularidad es lo que convence a los de arriba.');
+  else if(me.grid>0&&me.pos-me.grid>=4)add('Pierdes demasiado el domingo','Salías P'+me.grid+' y acabaste P'+me.pos+'. La velocidad está; falta ritmo de carrera. Haz tandas largas y cuida los neumáticos.');
+  else if(me.grid>0&&me.grid-me.pos>=4)add('Gran remontada, pero no la necesites siempre','De P'+me.grid+' a P'+me.pos+'. Si mejoras la clasificación, ese mismo ritmo te pone en el podio.');
+  else if(me.ok)add('Objetivo cumplido','El equipo te pedía top '+me.goal+' y hiciste P'+me.pos+'. Así se construye una carrera. Sigue sumando.');
+  else add('Por debajo de lo que pide el contrato','Te pedían top '+me.goal+' y acabaste P'+me.pos+'. No hace falta arriesgar más: hace falta fallar menos.');
+  if(M.c<=30)add('Tu asiento peligra','La confianza del equipo está en '+M.c+'/100. Necesitamos cumplir el objetivo ya, y yo voy a ir moviendo contactos por si acaso.');
+  if(M.t>=70)add('Baja el tono con la prensa','Tu tensión está en '+M.t+'/100. Elige respuestas tranquilas en la próxima rueda; los equipos leen todo.');
+  if(M.m<30)add('Cuida a la gente del garaje','La moral del equipo está en '+M.m+'/100. Reconoce su trabajo en público, aunque el coche no acompañe.');
+  if(me.mate&&me.mate.st==='F'&&me.st==='F'){if(me.mate.pos<me.pos-3)add('Tu compañero es tu primera vara de medir',me.mate.name+' acabó P'+me.mate.pos+' con el mismo coche. Mira sus datos y copia sin vergüenza lo que funcione.');
+    else if(me.pos<me.mate.pos-3)add('Le ganas claramente a tu compañero','P'+me.pos+' frente al P'+me.mate.pos+' de '+me.mate.name+'. Es el argumento que más pesa cuando hablo con otros equipos.')}
+  out=out.slice(0,3);
+  if(out.length<3&&p.weak&&TIP[p.weak])add('Para trabajar: '+lab(TRAITS,p.weak).toLowerCase(),'Es tu punto débil, así que '+TIP[p.weak]+'.');
+  if(isLast&&nextGp)out.push({title:'Próxima parada: '+nextGp,body:'Tu objetivo realista es el top '+Math.max(1,Math.round(Math.max(20,cars)*FRAC[tierOf2(me.team)]))+'. Todo lo que sea mejorarlo sube tu valor.'});
+  return out}
+
+/* ---- reuniones ---- */
+/* Tipos de respuesta: eq equipo, am ambición, da datos y trabajo, hu honestidad, di dinero o estatus, pu pulla. */
+var AFF={serio:{eq:6,am:3,da:10,hu:5,di:-6,pu:-12},pasion:{eq:6,am:10,da:0,hu:4,di:-4,pu:-4},duro:{eq:-2,am:10,da:5,hu:3,di:0,pu:4},familiar:{eq:10,am:0,da:4,hu:8,di:-8,pu:-10},ambicioso:{eq:3,am:10,da:6,hu:0,di:3,pu:-5},joven:{eq:4,am:8,da:3,hu:6,di:-6,pu:0},reconstruccion:{eq:8,am:3,da:8,hu:6,di:-3,pu:-8},transicion:{eq:8,am:-3,da:8,hu:6,di:0,pu:-8}};
+var IMGTIP={serio:'Valoran el trabajo, los datos y la discreción. Ni una mala palabra sobre otros equipos.',pasion:'Quieren ver hambre y corazón. Habla de ganar sin miedo.',duro:'Buscan carácter. Si te muestras blando, se acabó la reunión.',familiar:'Son una familia: honestidad y equipo por delante del dinero.',ambicioso:'Quieren dar el salto. Enséñales que tú también.',joven:'Les gusta la gente con hambre que reconoce sus errores.',reconstruccion:'Necesitan a alguien que arrime el hombro y tenga paciencia.',transicion:'Piden calma y trabajo. Las grandes promesas les asustan.'};
+var MQ={
+ why:{q:['Gracias por venir. Vayamos al grano: ¿por qué {team}?','Nos alegra tenerte aquí. ¿Qué te atrae de {team}?'],o:[
+  ['Porque aquí puedo ganar','Porque quiero ganar y creo que aquí puedo hacerlo.','am'],
+  ['Por la gente y la forma de trabajar','Me gusta cómo trabajáis. Quiero formar parte de un equipo así.','eq'],
+  ['Porque en mi situación actual no me valoran','Donde estoy no saben lo que tienen. Aquí espero que sí.','pu']]},
+ results:{q:['Hemos visto tus resultados. ¿Cómo valoras tu temporada?'],o:[
+  ['Repasar números, con lo bueno y lo malo','He traído los datos: dónde gano tiempo, dónde lo pierdo y cómo lo voy a corregir.','da'],
+  ['Reconocer los errores','He cometido errores y los conozco. No los voy a esconder.','hu'],
+  ['Con otro coche estaría mucho más arriba','Con un coche mejor estaríais viendo otra clasificación.','pu']]},
+ mate:{q:['Compartirías garaje con {mate}. ¿Cómo lo llevarías?'],o:[
+  ['Trabajar juntos para sumar los dos','Si los dos empujamos en la misma dirección, el equipo gana.','eq'],
+  ['Ganarle en pista desde el primer día','Con respeto, pero vengo a acabar por delante.','am'],
+  ['Quiero trato preferente','Necesito saber que la estrategia se pensará primero para mí.','di']]},
+ press:{q:['Aquí hay presión. ¿Qué haces cuando llegan tres carreras malas?'],o:[
+  ['Volver a los datos y al simulador','Me encierro con los ingenieros hasta entender qué pasa.','da'],
+  ['Hablar claro con el equipo','Lo hablo de frente con vosotros, sin excusas.','hu'],
+  ['Atacar aún más','Apretar más. No sé correr de otra forma.','am']]},
+ dev:{q:['El coche necesita desarrollo. ¿Qué puedes aportar fuera de la pista?'],o:[
+  ['Horas de simulador e informes detallados','Las horas que hagan falta en el simulador, y un informe después de cada sesión.','da'],
+  ['Unir al equipo','Estar en la fábrica, conocer a la gente y tirar del grupo.','eq'],
+  ['Eso es cosa de los ingenieros','Yo conduzco. El coche rápido me lo tenéis que dar vosotros.','di']]},
+ future:{q:['¿Dónde te ves dentro de dos temporadas?'],o:[
+  ['Peleando por el título','Peleando por el campeonato. No me conformo con menos.','am'],
+  ['Creciendo aquí, paso a paso','Aquí, si el proyecto avanza. No tengo prisa.','eq'],
+  ['Depende de quién pague mejor','Soy profesional: escucharé la mejor oferta.','di']]},
+ rumor:{q:['Se comenta que hablas con más equipos. ¿Es verdad?'],o:[
+  ['Sí, y prefiero decirlo','Sí. Prefiero que lo sepáis por mí.','hu'],
+  ['Vosotros sois mi prioridad','Estoy escuchando, pero quería sentarme primero con vosotros.','eq'],
+  ['Claro, y tendréis que mejorar su oferta','Sí, y espero que la vuestra sea mejor.','di']]}};
+var MASK={q:'Muy bien. ¿Qué quieres preguntarnos tú?',o:[['¿Qué nivel tiene el coche?','Quiero saber dónde está el coche de verdad.','da','car'],['¿Cómo es mi futuro compañero?','Habladme de quien estaría al otro lado del garaje.','eq','mateTxt'],['¿Cuál es el plan a largo plazo?','¿Hacia dónde va el proyecto?','am','plan']]};
+var MDEM={q:'Hablemos del contrato. ¿Qué es innegociable para ti?',o:[['Ser piloto referencia','Quiero que el proyecto se construya a mi alrededor.',-6,'ref'],['Un sueldo a la altura','El sueldo tiene que reflejar lo que aporto.',-4,'pay'],['Igualdad de trato, nada más','Solo pido el mismo material que mi compañero.',3,'eq'],['Entrar ya, aunque sea desde abajo','Dadme el asiento y ya me ganaré el resto.',8,'in']]};
+var MREACT={good:['El director asiente y toma nota. «Eso es lo que queríamos oír.»','Se miran entre ellos y sonríen. «Bien. Muy bien.»','«Encajas con nuestra forma de ver las carreras.»'],mid:['«De acuerdo.» El director pasa página sin mostrar nada.','«Entendido. Sigamos.»','Alguien apunta algo que no alcanzas a leer.'],bad:['Se hace un silencio incómodo. «Ya veo…»','El director cierra la carpeta un momento. «No es lo que esperábamos.»','«Aquí las cosas no funcionan así.»']};
+var MSTEPS=5;
+function meetingScript(d,seed){var r=rngFrom(seed+':meet:'+d.uid+':'+d.sn+':'+d.per+':'+d.team),ks=['results','mate','press','dev','future','rumor'],o=[];
+  while(o.length<2)o.push(ks.splice(Math.floor(r()*ks.length),1)[0]);
+  return ['why'].concat(o).map(function(k){return {k:k,q:pick(r,MQ[k].q),o:MQ[k].o}}).concat([{k:'ask',q:MASK.q,o:MASK.o},{k:'dem',q:MDEM.q,o:MDEM.o}])}
+/* info = {mate, mateTxt, car, plan}: datos reales del equipo para responder a tus preguntas */
+function meetingPlay(d,seed,info){
+  var T=TI[d.team],A=AFF[T.img],sc=meetingScript(d,seed),ans=d.ans||[],score=35+Math.max(0,Math.min(20,((+d.int||60)-60)*.5)),log=[],dem=null;
+  var v={team:teamName(d.team),mate:info.mate},r=rngFrom(seed+':react:'+d.uid+':'+d.team+':'+d.per);
+  ans.slice(0,MSTEPS).forEach(function(ix,i){var s=sc[i],o=s.o[ix];if(!o)return;
+    var e=s.k==='dem'?o[2]:s.k==='ask'?Math.round(A[o[2]]/2):A[o[2]];score+=e;if(s.k==='dem')dem=o[3];
+    var kind=e>=5?'good':e>=0?'mid':'bad',re=s.k==='ask'?info[o[3]]:s.k==='dem'?'«Lo estudiamos y te decimos algo ahora mismo.»':pick(r,MREACT[kind]);
+    log.push({q:fill(s.q,v),a:o[1],re:re,kind:s.k==='dem'?'mid':kind})});
+  var done=ans.length>=MSTEPS,res=null;score=clamp(score);
+  if(done){var ok=score>=42,firm=score>=55,role=!firm||dem==='in'?'dev':(dem==='ref'&&score>=68)?'ref':'tit';
+    res={ok:ok,firm:firm,role:role,pay:Math.max(.5,Math.round([0,12,5,2][T.tier]*(.5+score/100)*(dem==='pay'?1.3:dem==='in'?.8:1)*10)/10)}}
+  var nx=done?null:sc[ans.length];
+  return {score:score,log:log,done:done,res:res,step:ans.length,next:nx?{q:fill(nx.q,v),o:nx.o.map(function(x){return x[0]})}:null}}
+function agentVerdict(team,res,cur,conf,p){var a=TI[team].tier,b=cur>=0?tierOf2(cur):4,s;
+  if(cur<0)s='Ahora mismo no tienes equipo: yo firmaría.';
+  else if(a<b)s='Es un paso adelante claro. Yo firmaría'+(res.role==='dev'?', aunque entres con un papel secundario.':'.');
+  else if(a===b)s=res.role==='ref'?'Un nivel parecido, pero aquí mandarías tú. Me gusta.':conf<35?'Un nivel parecido, y donde estás ya no confían en ti. Me lo pensaría en serio.':'Es un movimiento lateral. Solo si te han convencido más que tu equipo.';
+  else s=conf<35?'Es un paso atrás, pero tu asiento actual peligra. Mejor esto que quedarte fuera.':'Es un paso atrás. Yo me quedaría donde estás.';
+  if(p&&p.dream!==''&&p.dream!=null&&String(p.dream)===String(team))s+=' Y sé que es tu equipo soñado.';
+  return s}
 
 </script>
 <script>
@@ -705,11 +841,11 @@ var $=function(s){return document.querySelector(s)};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var ls={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
-var TABS=['portada','noticias','campeonato','parrilla','piloto','gestion'];
+var TABS=['portada','noticias','campeonato','parrilla','piloto','agente','gestion'];
 var KIND={cronica:'Crónica',duelo:'Duelo',rueda:'Rueda de prensa',paddock:'Paddock',mercado:'Mercado',campeonato:'Campeonato'};
 var TW=['Calma','Roce','Tenso','Explosivo','Al límite'],CW=['En la cuerda floja','Dudas','Estable','Respaldado','Intocable'];
 var S={db:null,league:null,players:{},seats:{},races:[],press:{},rivs:{},busy:false,loaded:{l:0,p:0,s:0,r:0},canWrite:null,uid:null,tab:'portada',noDb:false,slow:false,
-  ob:null,imp:null,delArm:null,seg:'jug',spectate:false,redirected:false,ver:0,model:null};
+  allRaces:[],meets:{},moves:{},meet:null,ob:null,man:null,delArm:null,seg:'jug',spectate:false,redirected:false,ver:0,model:null};
 
 /* ---- identidad ---- */
 function localUid(){var u=ls.get('rpl-uid');if(!u){u='g_'+Math.random().toString(36).slice(2,12);ls.set('rpl-uid',u)}return u}
@@ -719,7 +855,9 @@ function bump(){S.ver++}
 function getModel(){
   if(S.model&&S.model.ver===S.ver)return S.model;
   var L=S.league?Object.assign({seed:'x',season:2025,name:'Campeonato'},S.league):null;
-  var players=Object.keys(S.players).map(function(k){var d=S.players[k]||{};return Object.assign({name:'Piloto',num:0,nat:'',tag:'',bio:'',p:{},offers:[]},d,{uid:k})}).sort(function(a,b){return (a.at||0)-(b.at||0)});
+  var sn=+(L&&L.sn)||1;if(L&&sn>1)L.seed+='#'+sn;
+  S.races=S.allRaces.filter(function(r){return (+r.sn||1)===sn});
+  var players=Object.keys(S.players).map(function(k){var d=S.players[k]||{};return Object.assign({name:'Piloto',num:0,nat:'',bio:'',p:{},offers:[]},d,{uid:k})}).sort(function(a,b){return (a.at||0)-(b.at||0)});
   var by={};players.forEach(function(p){by[p.uid]=p});
   var G=gridOf(L),realOf=function(t,n){return (G[t]||[])[n-1]||''};
   var seatOf={},teamSeats={},seatList=[],seatAt={};
@@ -728,9 +866,9 @@ function getModel(){
     seatOf[d.uid]={team:+d.team,id:id,role:d.role||'tit',at:d.at||0,n:nn};seatAt[d.team+'-'+nn]=d.uid;(teamSeats[d.team]=teamSeats[d.team]||[]).push(d.uid);seatList.push({id:id,uid:d.uid,team:+d.team,n:nn,role:d.role||'tit',at:d.at||0})});
   var displaced=seatList.map(function(s){return {name:realOf(s.team,s.n),team:s.team,uid:s.uid}}).filter(function(x){return x.name}).sort(function(a,b){return a.team-b.team});
   var aiPool=[];for(var t=0;t<=9;t++)for(var k=1;k<=2;k++)if(!seatAt[t+'-'+k]&&realOf(t,k))aiPool.push({name:realOf(t,k),team:t});
-  var rivList=Object.keys(S.rivs).map(function(id){return Object.assign({},S.rivs[id],{id:id})});
+  var rivList=Object.keys(S.rivs).map(function(id){return Object.assign({},S.rivs[id],{id:id},(+S.rivs[id].sn||1)===sn?{}:{n0:0})});
   var rp=champReplay(L||{seed:'x'},players,S.races,{press:S.press,rivs:rivList}),st=champStandings(players,S.races);
-  S.model={ver:S.ver,L:L,players:players,by:by,seatOf:seatOf,seatAt:seatAt,teamSeats:teamSeats,seatList:seatList,G:G,realOf:realOf,displaced:displaced,aiPool:aiPool,rp:rp,st:st,me:by[S.uid]||null};
+  S.model={ver:S.ver,sn:sn,L:L,players:players,by:by,seatOf:seatOf,seatAt:seatAt,teamSeats:teamSeats,seatList:seatList,G:G,realOf:realOf,displaced:displaced,aiPool:aiPool,rp:rp,st:st,me:by[S.uid]||null};
   return S.model}
 function canWrite(){return !!S.db&&S.canWrite!==false}
 function typing(){var a=document.activeElement;return !!(a&&$('#view')&&$('#view').contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))}
@@ -750,7 +888,7 @@ function towerRow(pos,color,name,team,pts){return '<div class="trow"><i class="s
 function tracksOptions(sel){return Object.keys(TRACKS).map(Number).sort(function(x,y){return TRACKS[x].localeCompare(TRACKS[y],'es')}).map(function(t){return '<option value="'+t+'"'+(t===sel?' selected':'')+'>'+esc(TRACKS[t])+'</option>'}).join('')}
 function setHeader(m){$('#league').textContent=m.L?(m.L.name+' · '+m.L.season):'Sin campeonato'}
 function noLeague(){return '<div class="note warn"><b>Todavía no hay campeonato.</b> Alguien tiene que crearlo en <a href="#gestion">Gestión</a>.</div>'}
-function readOnly(){return !canWrite()?'<div class="note warn">Solo lectura: para crear tu piloto, votar o cargar carreras necesitas acceso de Colaborador o Editor en el menú de compartir.</div>':''}
+function readOnly(){return !canWrite()?'<div class="note warn">Solo lectura: para crear tu piloto, responder a la prensa o añadir resultados necesitas acceso de Colaborador o Editor en el menú de compartir.</div>':''}
 var tierOf=function(t){return (TI[t]||{tier:2}).tier};
 var goalOf=function(t,cars){return Math.max(1,Math.round(cars*FRAC[tierOf(t)]))};
 
@@ -759,6 +897,7 @@ function viewPortada(m){
   var h='',rp=m.rp,last=rp.rounds[rp.rounds.length-1],me=m.me;
   if(!m.L)h+=noLeague();else h+=readOnly();
   var pq=pendingQ(m);if(pq)h+='<div class="note"><b>La prensa te espera.</b> Tienes '+pq+' '+plural(pq,'pregunta pendiente','preguntas pendientes')+' tras el último GP. <a href="#piloto">Responder</a></div>';
+  h+=agentNote(m);
   if(m.L&&!me&&canWrite())h+='<section class="card empty"><h2>Crea tu piloto</h2><p class="muted">Cuéntanos tu pasado en cuatro pasos y recibirás ofertas de equipos.</p><a class="btn" href="#piloto" data-act="startob" style="display:inline-flex;align-items:center;text-decoration:none">Empezar</a></section>';
   var th=rp.heat[0];if(th&&th.heat>=70&&m.by[th.a]&&m.by[th.b])h+='<div class="flag'+(th.heat>=85?' red':'')+'">'+(th.heat>=85?'Bandera roja':'Bandera amarilla')+' en el paddock: '+esc(m.by[th.a].name)+' contra '+esc(m.by[th.b].name)+'<span class="num">'+th.heat+'</span></div>';
   if(last){var main=last.news[0];
@@ -787,7 +926,9 @@ function weekCard(m){var pv=m.rp.pv,w=canWrite()&&m.L;
    +'<div class="cols"><div><h4>Objetivos de contrato</h4>'+(obj?'<ul class="objl">'+obj+'</ul>':'<p class="muted">Nadie ha firmado todavía.</p>')+'</div><div><h4>Rumor del paddock</h4><p>'+esc(pv.rumor)+'</p></div></div></section>'}
 
 /* ---- noticias ---- */
-function signingCards(m){return m.seatList.slice().sort(function(a,b){return b.at-a.at}).map(function(s){var p=m.by[s.uid];if(!p)return '';
+function signingCards(m){return Object.keys(S.moves).map(function(k){return S.moves[k]}).filter(function(x){return x&&m.by[x.uid]}).sort(function(a,b){return b.at-a.at}).map(function(x){var nm=m.by[x.uid].name,tn=teamName(x.to);
+    return newsCard(x.stay?{k:'mercado',title:nm+' sigue en '+tn,body:'Había interés de otros equipos, pero '+nm+' ha decidido quedarse.'}:{k:'mercado',hot:true,title:'Bombazo: '+nm+' ficha por '+tn,body:(x.from>=0?'Deja '+teamName(x.from):'Estaba sin equipo')+' y llega como '+(ROLES[x.role]||ROLES.tit).toLowerCase()+(x.real?'. Ocupa el asiento de '+x.real:'')+'. Fichaje de '+(x.per==='mid'?'mitad':'final')+' de temporada.'})}).join('')
+  +m.seatList.filter(function(s){return !(S.seats[s.id]||{}).mv}).slice().sort(function(a,b){return b.at-a.at}).map(function(s){var p=m.by[s.uid];if(!p)return '';
   var rl=m.realOf(s.team,s.n),body='Llega como '+(ROLES[s.role]||ROLES.tit).toLowerCase()+' a '+teamName(s.team)+(rl?' y ocupa el asiento de '+rl+', que deja la parrilla':'')+'. '+(p.nat?'Piloto de '+p.nat+'. ':'')+(p.bio?'Su lema: «'+p.bio+'».':'');
   return newsCard({k:'mercado',title:p.name+' firma con '+teamName(s.team),body:body})}).join('')}
 var RQ={carismatico:'Será un placer medirme con {B}. Que gane el mejor.',reservado:'Prefiero hablar en pista.',polemico:'{B} se cree intocable. Vamos a ver cuánto le dura.'};
@@ -804,11 +945,14 @@ function viewNoticias(m){var h='',rs=m.rp.rounds.slice().reverse();
   return h}
 
 /* ---- campeonato ---- */
+function pastSeasons(m){var h='';for(var k=m.sn-1;k>=1;k--){var rs=S.allRaces.filter(function(r){return (+r.sn||1)===k});if(!rs.length)continue;var st=champStandings(m.players,rs),bp=st.drivers.filter(function(d){return d.uid})[0];
+    h+='<tr><td class="n">'+((+m.L.season||0)-(m.sn-k))+'</td><td>'+esc(st.drivers[0].name)+' <span class="muted">'+st.drivers[0].pts+' pts</span></td><td>'+(bp?esc(bp.name)+' <span class="muted">'+bp.pts+' pts</span>':'—')+'</td><td>'+(st.teams[0]?esc(st.teams[0].name):'—')+'</td></tr>'}
+  return h?'<section class="card"><h4>Temporadas anteriores</h4><div class="tw"><table class="compact"><thead><tr><th class="n">Año</th><th>Campeón</th><th>Mejor jugador</th><th>Constructores</th></tr></thead><tbody>'+h+'</tbody></table></div></section>':''}
 function viewCampeonato(m){var h='',st=m.st,rp=m.rp;
   if(!m.L)return noLeague();
   h+='<div class="segbar" role="group" aria-label="Qué mostrar"><button type="button" data-act="seg" data-v="jug" aria-pressed="'+(S.seg==='jug')+'">Solo jugadores</button><button type="button" data-act="seg" data-v="todos" aria-pressed="'+(S.seg==='todos')+'">Parrilla completa</button></div>';
   var drv=st.drivers.filter(function(d){return S.seg==='todos'||d.uid||d.human});
-  var rowsD=drv.slice(0,24).map(function(d,i){return '<tr'+(d.uid===S.uid?' class="me"':'')+'><td class="n">'+(i+1)+'</td><td>'+dot(d.team)+esc(d.name)+(d.human&&!d.uid?' <span class="muted">(invitado)</span>':'')+'</td><td>'+(d.team>=0?esc(teamName(d.team)):'')+'</td><td class="n">'+d.wins+'</td><td class="n">'+d.pts+'</td></tr>'}).join('');
+  var rowsD=drv.slice(0,40).map(function(d,i){return '<tr'+(d.uid===S.uid?' class="me"':'')+'><td class="n">'+(i+1)+'</td><td>'+dot(d.team)+esc(d.name)+(d.human&&!d.uid?' <span class="muted">(invitado)</span>':'')+'</td><td>'+(d.team>=0?esc(teamName(d.team)):'')+'</td><td class="n">'+d.wins+'</td><td class="n">'+d.pts+'</td></tr>'}).join('');
   var rowsC=st.teams.map(function(t,i){return '<tr><td class="n">'+(i+1)+'</td><td>'+dot(t.team)+esc(t.name)+'</td><td class="n">'+t.pts+'</td></tr>'}).join('');
   h+='<div class="grid2 eq"><section class="card"><h4>Pilotos</h4><div class="tw"><table class="compact"><thead><tr><th class="n">#</th><th>Piloto</th><th>Equipo</th><th class="n">V</th><th class="n">Pts</th></tr></thead><tbody>'+(rowsD||'<tr><td colspan="5" class="muted">Sin datos todavía.</td></tr>')+'</tbody></table></div></section>'
     +'<section class="card"><h4>Constructores</h4><div class="tw"><table class="compact"><thead><tr><th class="n">#</th><th>Equipo</th><th class="n">Pts</th></tr></thead><tbody>'+(rowsC||'<tr><td colspan="3" class="muted">Sin datos todavía.</td></tr>')+'</tbody></table></div></section></div>';
@@ -817,6 +961,7 @@ function viewCampeonato(m){var h='',st=m.st,rp=m.rp;
   var rr=rp.rounds.slice().reverse().map(function(r){var w=r.race.rows.filter(function(x){return x[0]===1&&x[5]==='F'})[0],bp=r.P.filter(function(p){return p.st==='F'})[0],by=m.by;
     var wn=w?((r.race.map[w[8]]&&by[r.race.map[w[8]]])?by[r.race.map[w[8]]].name:nice(w[1])):'—';
     return '<tr><td class="n">'+r.n+'</td><td>'+esc(trackName(r.race.trackId))+'</td><td>'+esc(wn)+'</td><td>'+(bp?esc(by[bp.uid].name)+' <span class="muted">P'+bp.pos+'</span>':'—')+'</td></tr>'}).join('');
+  h+=pastSeasons(m);
   h+='<section class="card"><h4>Resultados</h4><div class="tw"><table class="compact"><thead><tr><th class="n">R</th><th>Circuito</th><th>Ganador</th><th>Mejor jugador</th></tr></thead><tbody>'+(rr||'<tr><td colspan="4" class="muted">Aún no hay carreras.</td></tr>')+'</tbody></table></div></section>';
   return h}
 
@@ -841,7 +986,7 @@ function viewParrilla(m){var h='';if(!m.L)return noLeague();
 /* ---- mi piloto ---- */
 function radios(name,list,val){return '<div class="pick">'+list.map(function(o){return '<label><input type="radio" name="ob-'+name+'" id="ob-'+name+'-'+o[0]+'" value="'+esc(o[0])+'" data-ob="'+name+'"'+(val===o[0]?' checked':'')+'><span>'+esc(o[1])+'</span></label>'}).join('')+'</div>'}
 function selectOb(name,label,opts,val){return '<label class="fld"><span>'+label+'</span><select id="ob-'+name+'" data-ob="'+name+'">'+opts.map(function(o){return '<option value="'+esc(o[0])+'"'+(String(val)===String(o[0])?' selected':'')+'>'+esc(o[1])+'</option>'}).join('')+'</select></label>'}
-function obNew(){return {step:0,v:{name:'',num:'',nat:'España',tag:'',origin:'',exp:'',academy:'',backing:'ninguno',style:'',str:[],weak:'',level:'',persona:'carismatico',goal:'victorias',dream:'',bio:''}}}
+function obNew(){return {step:0,v:{name:'',num:'',nat:'España',origin:'',exp:'',academy:'',backing:'ninguno',style:'',str:[],weak:'',level:'',persona:'carismatico',goal:'victorias',dream:'',bio:''}}}
 function obCheck(o){var v=o.v;
   if(o.step===0){if(!v.name.trim())return 'Pon un nombre a tu piloto.';var n=parseInt(v.num,10);if(isNaN(n)||n<1||n>99)return 'El número debe estar entre 1 y 99.'}
   if(o.step===1){if(!v.origin)return 'Elige de dónde vienes.';if(!v.exp)return 'Elige tu experiencia en F1.'}
@@ -849,8 +994,7 @@ function obCheck(o){var v=o.v;
   return ''}
 function obView(){var o=S.ob,v=o.v,titles=['Quién eres','Tu camino a la F1','Cómo pilotas','Carácter y metas'],b='';
   if(o.step===0)b='<label class="fld"><span>Nombre del piloto</span><input id="ob-name" data-ob="name" type="text" maxlength="24" autocomplete="off" value="'+esc(v.name)+'"></label>'
-    +'<div class="row2"><label class="fld"><span>Número</span><input id="ob-num" data-ob="num" type="number" inputmode="numeric" min="1" max="99" value="'+esc(v.num)+'"></label>'+selectOb('nat','Nacionalidad',NATS.map(function(n){return [n,n]}),v.nat)+'</div>'
-    +'<label class="fld"><span>Tu nombre en el juego (como sale en la carrera)</span><input id="ob-tag" data-ob="tag" type="text" maxlength="30" autocomplete="off" value="'+esc(v.tag)+'" placeholder="Opcional: sirve para reconocerte solo"></label>';
+    +'<div class="row2"><label class="fld"><span>Número</span><input id="ob-num" data-ob="num" type="number" inputmode="numeric" min="1" max="99" value="'+esc(v.num)+'"></label>'+selectOb('nat','Nacionalidad',NATS.map(function(n){return [n,n]}),v.nat)+'</div>';
   if(o.step===1)b='<fieldset class="plain"><legend>¿De dónde vienes?</legend>'+radios('origin',ORIGINS,v.origin)+'</fieldset><fieldset class="plain"><legend>Experiencia en F1</legend>'+radios('exp',EXPS,v.exp)+'</fieldset>'
     +selectOb('academy','Academia de un equipo',[['','Ninguna, voy por libre']].concat([2,1,0,8,5,3,4].map(function(t){return [String(t),teamName(t)]})),v.academy)
     +'<fieldset class="plain"><legend>Respaldo económico</legend>'+radios('backing',BACKINGS,v.backing)+'</fieldset>';
@@ -866,9 +1010,9 @@ function obView(){var o=S.ob,v=o.v,titles=['Quién eres','Tu camino a la F1','C�
 function myCard(m,me){var p=me.p||{},s=m.seatOf[me.uid];
   return '<section class="card pcard"><div class="pn"><span class="big">#'+esc(me.num)+'</span><h2>'+esc(me.name)+'</h2></div><div class="chips">'
    +[me.nat,lab(ORIGINS,p.origin),lab(EXPS,p.exp),p.academy?'Academia '+teamName(+p.academy):'Sin academia',lab(STYLES,p.style).split(':')[0],lab(PERSONAS,p.persona)].filter(Boolean).map(function(x){return chip(x)}).join('')+'</div>'
-   +(me.bio?'<p>«'+esc(me.bio)+'»</p>':'')+(me.tag?'<p class="muted">En el juego: '+esc(me.tag)+'</p>':'')
+   +(me.bio?'<p>«'+esc(me.bio)+'»</p>':'')
    +'<details><summary class="lbl" style="cursor:pointer">Editar nombre, número y lema</summary><form id="edit-form" autocomplete="off" style="margin-top:12px"><div class="row2"><label class="fld"><span>Nombre</span><input id="ed-name" type="text" maxlength="24" value="'+esc(me.name)+'"></label><label class="fld"><span>Número</span><input id="ed-num" type="number" inputmode="numeric" min="1" max="99" value="'+esc(me.num)+'"></label></div>'
-   +'<label class="fld"><span>Tu nombre en el juego</span><input id="ed-tag" type="text" maxlength="30" value="'+esc(me.tag)+'"></label><label class="fld"><span>Lema</span><input id="ed-bio" type="text" maxlength="140" value="'+esc(me.bio)+'"></label><div class="btns"><button class="btn sm" type="submit"'+(canWrite()?'':' disabled')+'>Guardar</button></div></form></details></section>'}
+   +'<label class="fld"><span>Lema</span><input id="ed-bio" type="text" maxlength="140" value="'+esc(me.bio)+'"></label><div class="btns"><button class="btn sm" type="submit"'+(canWrite()?'':' disabled')+'>Guardar</button></div></form></details></section>'}
 function seatName(m,t,n){var u=m.seatAt[t+'-'+n];return u&&m.by[u]?m.by[u].name:m.realOf(t,n)}
 function offerCard(m,o,me){var t=offerText(o,me.p||{}),tn=teamName(o.team),fs=[1,2].filter(function(n){return !m.seatAt[o.team+'-'+n]}),free=fs.length;
   var btns=fs.map(function(n){var mate=seatName(m,o.team,n===1?2:1);
@@ -936,50 +1080,153 @@ function viewPiloto(m){var me=m.me,h='';
   if(seat){var t=TI[seat.team];
     h+='<section class="card offer"><div class="th"><i style="--c:'+col(seat.team)+'"></i><h3>'+esc(teamName(seat.team))+'</h3>'+chip('Contrato firmado')+'</div><div class="bd"><dl class="terms"><dt>Asiento</dt><dd>'+esc(m.realOf(seat.team,seat.n))+' <span class="muted">(deja la parrilla)</span></dd><dt>Compañero</dt><dd>'+esc(seatName(m,seat.team,seat.n===1?2:1))+'</dd><dt>Rol</dt><dd>'+esc(ROLES[seat.role]||ROLES.tit)+'</dd><dt>Objetivo</dt><dd>'+esc(TIER_OBJ[t.tier])+'</dd><dt>Presión</dt><dd>'+esc(TIER_PRES[t.tier])+'</dd></dl>'
      +'<p class="muted">Elige este equipo en la sala del juego para que los resultados cuadren.</p><div class="btns"><button class="btn ghost" type="button" data-act="unsign"'+(canWrite()?'':' disabled')+'>'+(S.delArm==='unsign'?'Confirmar: rescindir contrato':'Rescindir contrato')+'</button></div></div></section>'}
-  else{var offers=(me.offers||[]).filter(function(o){return o&&TI[o.team]});
-    h+='<div class="sec"><h2>Tus ofertas</h2></div>'+(offers.length?'<div class="offers">'+offers.map(function(o){return offerCard(m,o,me)}).join('')+'</div>':'<div class="note">No hay ofertas ahora mismo.</div>')
+  else{var offers=(me.offers||[]).filter(function(o){return o&&TI[o.team]&&TI[o.team].tier>1});
+    h+='<div class="sec"><h2>Tus ofertas</h2></div>'+'<p class="muted">Los equipos grandes no fichan a recién llegados. Si rindes bien, tu representante te abrirá esa puerta.</p>'+(offers.length?'<div class="offers">'+offers.map(function(o){return offerCard(m,o,me)}).join('')+'</div>':'<div class="note">No hay ofertas ahora mismo.</div>')
      +'<div class="btns"><button class="btn ghost" type="button" data-act="renew"'+(canWrite()?'':' disabled')+'>Pedir otras ofertas</button></div>'}
   return h}
 
+/* ---- representante ---- */
+function mkOf(m,uid){m.mk=m.mk||{};if(!m.mk[uid]){var s=m.seatOf[uid];m.mk[uid]=marketFor(m.rp.rounds,m.by[uid],uid,s?s.team:-1,m.L.seed)}return m.mk[uid]}
+function winOf(m){return marketWindow(m.L,m.rp.rounds.length)}
+function moveId(m,uid,w){return uid+'_'+m.sn+'_'+w.per}
+function meetId(m,uid,w,team){return moveId(m,uid,w)+'_'+team}
+function myMeets(m,uid,w){var o=[];for(var t=0;t<=9;t++){var d=S.meets[meetId(m,uid,w,t)];if(d)o.push(d)}return o.sort(function(a,b){return (a.at||0)-(b.at||0)})}
+function driverPts(m,name){var d=m.st.drivers.filter(function(x){return !x.uid&&normName(x.name)===normName(name)})[0];return d?d.pts:0}
+/* Asiento que quedaría para ti: el libre con menos puntos. */
+function targetSeat(m,t){var f=[1,2].filter(function(n){return !m.seatAt[t+'-'+n]}).map(function(n){return {n:n,name:m.realOf(t,n),pts:driverPts(m,m.realOf(t,n))}}).sort(function(a,b){return a.pts-b.pts||b.n-a.n})[0];
+  if(f)f.mate=seatName(m,t,f.n===1?2:1);return f||null}
+function meetInfo(m,t){var s=targetSeat(m,t),mate=s?s.mate:m.realOf(t,1),i=-1;m.st.teams.forEach(function(x,k){if(x.team===t)i=k});var T=TI[t];
+  var mp=0;m.st.drivers.forEach(function(d){if(normName(d.name)===normName(mate))mp=d.pts});
+  return {mate:mate,car:i>=0?'«Vamos P'+(i+1)+' en constructores con '+m.st.teams[i].pts+' puntos. Eso es lo que hay hoy; trabajamos para que sea más.»':'«Todavía no hemos puntuado como queremos. Necesitamos ayuda, y lo sabemos.»',
+    plan:'«'+T.note+' A quien venga le pediremos: '+TIER_OBJ[T.tier].charAt(0).toLowerCase()+TIER_OBJ[T.tier].slice(1)+'.»',mateTxt:'«'+mate+' lleva '+mp+' '+plural(mp,'punto','puntos')+' esta temporada. Tendrías una buena referencia al lado.»'}}
+function playMeet(m,d){return meetingPlay(d,m.L.seed,meetInfo(m,d.team))}
+function agentUnread(m){var me=m.me;if(!me||!m.L)return false;var n=m.rp.rounds.length;return n>0&&myRounds(m,me.uid).length>0&&ls.get('rpl-ag-'+m.sn)!==String(n)}
+function agentNote(m){var me=m.me;if(!me||!m.L||!m.rp.rounds.length)return '';var w=winOf(m),ag=agentOf(m.L,me.uid);
+  if(w.open&&!S.moves[moveId(m,me.uid,w)])return '<div class="note warn"><b>Mercado abierto ('+w.name+').</b> '+esc(ag.name)+' espera tu decisión. <a href="#agente">Hablar con tu representante</a></div>';
+  return agentUnread(m)?'<div class="note"><b>'+esc(ag.name)+' tiene novedades para ti.</b> <a href="#agente">Hablar con tu representante</a></div>':''}
+function msg(title,body,hot){return '<div class="agm'+(hot?' hot':'')+'"><b>'+esc(title)+'</b><p>'+esc(body)+'</p></div>'}
+function meetCard(m,me,d){var r=playMeet(m,d),w=canWrite()?'':' disabled',T=TI[d.team],h='<section class="card offer" id="reunion"><div class="th"><i style="--c:'+col(d.team)+'"></i><h3>Reunión con '+esc(teamName(d.team))+'</h3>'+chip(r.done?'Terminada':'Pregunta '+(r.step+1)+' de '+MSTEPS)+'</div><div class="bd">';
+  if(!r.done)h+='<div class="agm"><b>'+esc(agentOf(m.L,me.uid).name)+' te susurra</b><p>'+esc(IMGTIP[T.img])+'</p></div>';
+  h+='<div class="chat">'+r.log.map(function(x){return '<div class="bub">'+esc(x.q)+'</div><div class="bub me">'+esc(x.a)+'</div><div class="react '+x.kind+'">'+esc(x.re)+'</div>'}).join('')
+   +(r.next?'<div class="bub">'+esc(r.next.q)+'</div>':'')+'</div>';
+  h+=meter('Sintonía',r.score,goodCol(r.score),r.score>=68?'Os entendéis de maravilla':r.score>=55?'Buen ambiente':r.score>=42?'Tienen dudas':'La cosa no cuaja');
+  if(r.next)h+='<div class="qopts">'+r.next.o.map(function(o,i){return '<button class="qopt" type="button" data-act="meetans" data-id="'+esc(d.id)+'" data-step="'+r.step+'" data-idx="'+i+'"'+w+'>'+esc(o)+'</button>'}).join('')+'</div>';
+  else{h+=r.res.ok?msg(r.res.firm?'Hay oferta en firme':'Oferta con dudas',teamName(d.team)+' te ofrece un puesto de '+ROLES[r.res.role].toLowerCase()+' por '+money(r.res.pay)+' al año.'+(r.res.firm?'':' No están convencidos del todo, por eso el papel es menor.'),true):msg('No habrá oferta','No les has convencido. Toca buscar en otra puerta.');
+    h+='<div class="btns"><button class="btn ghost" type="button" data-act="meetclose">Cerrar reunión</button></div>'}
+  return h+'</div></section>'}
+function money(v){return String(v).replace('.',',')+' M€'}
+function marketCard(m,me){var w=winOf(m),n=m.rp.rounds.length,seat=m.seatOf[me.uid],mv=S.moves[moveId(m,me.uid,w)],dis=canWrite()?'':' disabled',conf=(m.rp.M[me.uid]||{c:55}).c;
+  var h='<section class="card"><h4>Mercado · '+w.name+'</h4>';
+  if(mv)return h+msg(mv.stay?'Decisión tomada: te quedas':'Decisión tomada: firmas con '+teamName(mv.to),w.per==='mid'?'Volveremos a escuchar ofertas en la segunda mitad de la temporada.':'Todo listo para la próxima temporada. Se inicia desde Gestión.')+'</section>';
+  if(w.open)h+=msg('El mercado está abierto',w.per==='mid'?'Tienes hasta que se corra la ronda '+w.close+' para decidir. Puedes cambiar de equipo o quedarte.':'La temporada ha terminado. Decide dónde correrás la próxima antes de iniciarla en Gestión.',true);
+  else{var left=w.opensAt-n;h+='<p class="muted">Podrás cambiar de equipo tras la ronda '+w.opensAt+' ('+left+' '+plural(left,'carrera','carreras')+'). Mientras tanto, puedes reunirte con quien se interese por ti.</p>'}
+  var off=myMeets(m,me.uid,w).map(function(d){return {d:d,r:playMeet(m,d)}}).filter(function(x){return x.r.done&&x.r.res.ok&&(!seat||seat.team!==x.d.team)});
+  if(off.length)h+='<h4 style="margin-top:16px">Ofertas sobre la mesa</h4>';
+  h+=off.map(function(x){var t=x.d.team,s=targetSeat(m,t),k='mv:'+t,arm=S.delArm===k;
+    return '<div class="rvrow"><h3>'+dot(t)+esc(teamName(t))+'</h3><dl class="terms"><dt>Rol</dt><dd>'+esc(ROLES[x.r.res.role])+'</dd><dt>Sueldo</dt><dd>'+money(x.r.res.pay)+' al año</dd><dt>Objetivo</dt><dd>'+esc(TIER_OBJ[TI[t].tier])+'</dd><dt>Presión</dt><dd>'+esc(TIER_PRES[TI[t].tier])+'</dd>'
+     +(s?'<dt>Asiento</dt><dd>El de '+esc(s.name)+'</dd><dt>Compañero</dt><dd>'+esc(s.mate)+'</dd>':'')+'</dl>'+msg('Mi consejo',agentVerdict(t,x.r.res,seat?seat.team:-1,conf,me.p||{}))
+     +(!s?'<p class="muted">Ya no les queda ningún asiento libre.</p>':w.open?'<div class="btns"><button class="btn'+(arm?' danger':'')+'" type="button" data-act="move" data-team="'+t+'"'+dis+'>'+(arm?'Confirmar el fichaje':'Firmar con '+esc(teamName(t)))+'</button></div>':'<p class="muted">Podrás firmar cuando se abra el mercado.</p>')+'</div>'}).join('');
+  if(w.open&&seat){var a2=S.delArm==='stay';h+='<div class="rvrow"><p>'+(off.length?'¿Prefieres seguir donde estás?':'No hay ofertas cerradas. Puedes reunirte con equipos interesados o confirmar que sigues.')+'</p><div class="btns"><button class="btn '+(a2?'danger':'ghost')+'" type="button" data-act="stay"'+dis+'>'+(a2?'Confirmar: me quedo':'Me quedo en '+esc(teamName(seat.team)))+'</button></div></div>'}
+  return h+'</section>'}
+function interestCard(m,me){var mk=mkOf(m,me.uid),w=winOf(m),dis=canWrite()?'':' disabled',decided=!!S.moves[moveId(m,me.uid,w)],used=myMeets(m,me.uid,w).length,seat=m.seatOf[me.uid];
+  var h='<section class="card"><h4>Equipos que preguntan por ti</h4>';
+  if(!mk.races)return h+'<p class="muted">Corre tu primera carrera y empezaré a mover contactos.</p></section>';
+  var ls2=Object.keys(mk.I).map(Number).filter(function(t){return (!seat||seat.team!==t)&&(mk.I[t]>=INT_WATCH||S.meets[meetId(m,me.uid,w,t)])}).sort(function(a,b){return mk.I[b]-mk.I[a]});
+  if(!ls2.length)return h+'<p class="muted">Ahora mismo nadie llama. Un par de buenas carreras lo cambian todo.</p></section>';
+  h+='<p class="muted">Con '+INT_MEET+' de interés puedo organizar una reunión. Llevas '+used+' de '+MAX_MEET+' en esta mitad de temporada.</p>';
+  h+=ls2.map(function(t){var d=S.meets[meetId(m,me.uid,w,t)],s=targetSeat(m,t),v=mk.I[t],b='',note='';
+    if(s&&s.mate){var o=driverPts(m,s.mate);note=(m.rp.rounds.length>=3&&o-s.pts>=10)?'El asiento de '+s.name+' está en el aire: lleva '+(o-s.pts)+' puntos menos que '+s.mate+'.':'El asiento que podría quedar libre es el de '+s.name+'.'}else if(!s)note='No tienen asientos libres.';
+    if(d){var r=playMeet(m,d);b='<button class="btn sm ghost" type="button" data-act="meetopen" data-id="'+esc(d.id)+'">'+(r.done?'Ver la reunión':'Seguir la reunión')+'</button>'}
+    else if(v>=INT_MEET&&s&&!decided)b='<button class="btn sm" type="button" data-act="meetnew" data-team="'+t+'"'+(used>=MAX_MEET?' disabled':dis)+'>Organizar reunión</button>';
+    return '<div class="rvrow">'+meter(esc(teamName(t)),v,col(t),v>=80?'Te quieren ya':v>=INT_MEET?'Quieren hablar contigo':'Te observan')+'<p class="muted">'+esc(note)+'</p>'+(b?'<div class="btns">'+b+'</div>':'')+'</div>'}).join('');
+  return h+'</section>'}
+function viewAgente(m){var me=m.me;if(!m.L)return noLeague();
+  if(!me)return '<section class="card empty"><h2>Sin representante</h2><p class="muted">Crea tu piloto y alguien se ocupará de tu carrera.</p><a class="btn" href="#piloto" style="display:inline-flex;align-items:center;text-decoration:none">Crear mi piloto</a></section>';
+  var ag=agentOf(m.L,me.uid),mk=mkOf(m,me.uid),mine=myRounds(m,me.uid),last=mine[mine.length-1],rs=m.rp.rounds,h=readOnly();
+  if(rs.length)ls.set('rpl-ag-'+m.sn,String(rs.length));
+  h+='<section class="card pcard"><div class="pn"><h2>'+esc(ag.name)+'</h2>'+chip('Tu representante')+'</div><p class="muted">'+esc(ag.st)+'</p><p>«'+esc(ag.hi)+'»</p><dl class="terms"><dt>Valor de mercado</dt><dd>'+money(mk.value)+'</dd><dt>Momento de forma</dt><dd>'+mk.form+'/100</dd></dl></section>';
+  var od=S.meet&&S.meets[S.meet];if(od&&od.uid===me.uid)h+=meetCard(m,me,od);
+  if(rs.length)h+=marketCard(m,me);
+  /* mensajes */
+  var evs=function(r){var e=mk.hist.filter(function(x){return x.n===r.n})[0]||{up:[],down:[]},o=[],cur=m.seatOf[me.uid];
+    var up=e.up.filter(function(t){return !cur||cur.team!==t});
+    if(up.length)o.push({title:up.length>1?'Nuevos equipos interesados':'Me ha llamado '+teamName(up[0]),body:listEs(up.map(teamName))+(up.length>1?' quieren':' quiere')+' hablar de tu futuro.',hot:true});
+    if(e.down.length)o.push({title:'Se enfría el interés',body:listEs(e.down.map(teamName))+' ya no '+(e.down.length>1?'responden':'responde')+' a mis llamadas.'});return o};
+  var nextGp=rs.length<seasonLen(m.L)?gpName(m.rp.pv.trackId):'',cards=function(r,i,isLast){return evs(r).concat(adviceFor(r,me.uid,me,mine.slice(0,i),nextGp,isLast)).map(function(x){return msg(x.title,x.body,x.hot)}).join('')};
+  h+='<div class="grid2 eq"><section class="card"><h4>Mensajes y consejos</h4>'+(last?'<p class="lbl" style="margin-bottom:8px">Tras el '+esc(last.gp)+'</p>'+cards(last,mine.length-1,last===rs[rs.length-1])
+    +(mine.length>1?'<details style="margin-top:12px"><summary class="lbl" style="cursor:pointer">Mensajes anteriores</summary>'+mine.slice(0,-1).map(function(r,i){return '<p class="lbl" style="margin:12px 0 8px">'+esc(r.gp)+'</p>'+cards(r,i,false)}).reverse().slice(0,6).join('')+'</details>':''):msg('Empezamos','Cuando corras tu primera carrera te daré mi opinión sin filtros. De momento: termina, suma y no te metas en líos.'))+'</section>'+interestCard(m,me)+'</div>';
+  /* noticias que te mencionan */
+  var men=[];rs.slice(-3).reverse().forEach(function(r){r.news.forEach(function(x){var q=(x.quotes||[]).filter(function(y){return y.who===me.name});
+    if(String(x.title).indexOf(me.name)>=0||(x.k!=='cronica'&&String(x.body||'').indexOf(me.name)>=0)||q.length)men.push(q.length?Object.assign({},x,{quotes:q}):x)})});
+  h+='<div class="sec"><h2>Lo que dicen de ti</h2></div>'+(men.length?'<div class="newsgrid">'+men.slice(0,6).map(newsCard).join('')+'</div>':'<p class="muted">Todavía no sales en los titulares.</p>');
+  return h}
+
 /* ---- gestión ---- */
-function suggestMapChamp(obj,m){var map={},used={};obj.cls.forEach(function(r){if(!r[7])return;
-  var f=m.players.filter(function(p){return p.tag&&!used[p.uid]&&String(p.tag).toLowerCase()===String(r[1]).toLowerCase()})[0];
-  if(f){map[r[8]]=f.uid;used[f.uid]=1}});return map}
-function showImp(){var box=$('#imp');if(!box)return;var I=S.imp;if(!I){box.innerHTML='';return}
-  var m=getModel(),o=I.obj,w=o.cls[0],hum=o.cls.filter(function(r){return r[7]});
-  var used={};Object.keys(I.map).forEach(function(k){if(I.map[k])used[I.map[k]]=(used[I.map[k]]||0)+1});
-  var dupe=Object.keys(used).some(function(k){return used[k]>1}),any=Object.keys(used).length>0;
-  var sel=function(r){return '<label class="fld"><span>P'+r[0]+' · '+esc(nice(r[1]))+'</span><select data-act="cmap" data-ci="'+r[8]+'" id="cm-'+r[8]+'"><option value="">Invitado sin cuenta</option>'+m.players.map(function(p){return '<option value="'+esc(p.uid)+'"'+(I.map[r[8]]===p.uid?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></label>'};
-  box.innerHTML='<div class="card" style="background:var(--surface2)"><h4>Carrera leída</h4><p><b>'+esc(gpName(o.tr))+'</b> · ganó '+esc(nice(w[1]))+' · '+o.cls.length+' coches · '+hum.length+' '+plural(hum.length,'humano','humanos')+'</p>'
-   +'<div class="cmap" style="margin-top:10px">'+hum.map(sel).join('')+'</div>'+(hum.length?'':'<p class="muted">El código no marca ningún piloto humano. Probad con la telemetría en pública.</p>')
-   +(dupe?'<p class="muted" style="margin-top:8px">Has elegido el mismo piloto para dos coches.</p>':'')
-   +'<div class="btns" style="margin-top:12px"><button class="btn" type="button" data-act="savecode"'+(any&&!dupe&&canWrite()?'':' disabled')+'>Guardar carrera</button><button class="btn ghost" type="button" data-act="cancelcode">Descartar</button></div></div>'}
+function manNew(m){return {track:m.rp.pv.trackId,fl:'',coll:[['',''],['','']],v:{},edit:null}}
+/* Toda la parrilla: jugadores en su asiento y pilotos reales en el resto. Al editar, los que corrieron ese día. */
+function manEntries(m){if(S.man&&S.man.edit)return S.man.edit.entries;
+  var o=[];[8,1,2,0,3,4,6,7,5,9].forEach(function(t){[1,2].forEach(function(n){var u=m.seatAt[t+'-'+n],p=u&&m.by[u];o.push(p?{k:'p_'+u,uid:u,name:p.name,team:t}:{k:'r_'+t+'_'+n,uid:null,name:m.realOf(t,n),team:t})})});return o}
+function manVal(k){return S.man.v[k]||(S.man.v[k]={pos:'',grid:'',pts:'',st:'F'})}
+function manAuto(v){return computePts(parseInt(v.pos,10)||0,v.st)}
+function manForm(m){if(!S.man)S.man=manNew(m);var M=S.man,E=manEntries(m),w=canWrite()?'':' disabled',ps=E.filter(function(e){return e.uid});
+  var rows=E.map(function(e){var v=manVal(e.k),f=function(k,ph,max,val,plh){return '<label><span>'+ph+'</span><input type="number" inputmode="numeric" min="'+(k==='pos'?1:0)+'" max="'+max+'" data-man="'+esc(e.k)+'" data-f="'+k+'" aria-label="'+ph+' de '+esc(e.name)+'" value="'+esc(val)+'"'+(plh!==undefined?' placeholder="'+plh+'"':'')+w+'></label>'};
+    return '<div class="mrow'+(e.uid?' pl':'')+'"><div class="mn">'+dot(e.team)+'<b>'+esc(e.name)+'</b> <span class="muted">'+esc(teamName(e.team))+(e.uid?' · jugador':'')+'</span></div>'
+     +f('pos','Llegada',E.length,v.pos)+f('grid','Salida',E.length,v.grid)+f('pts','Puntos',60,v.pts,manAuto(v))
+     +'<label><span>Estado</span><select data-man="'+esc(e.k)+'" data-f="st" aria-label="Estado de '+esc(e.name)+'"'+w+'>'+[['F','Terminó'],['R','Abandonó'],['D','Descalificado'],['N','No corrió']].map(function(s){return '<option value="'+s[0]+'"'+(v.st===s[0]?' selected':'')+'>'+s[1]+'</option>'}).join('')+'</select></label></div>'}).join('');
+  var opts=function(list,val,first){return '<option value="">'+first+'</option>'+list.map(function(e){return '<option value="'+esc(e.k)+'"'+(val===e.k?' selected':'')+'>'+esc(e.name)+'</option>'}).join('')};
+  var free=m.players.filter(function(p){return !m.seatOf[p.uid]});
+  return '<section class="card" id="man-card"><h4>'+(M.edit?'Editar carrera':'Añadir resultado')+'</h4><form id="manual" autocomplete="off"><label class="fld"><span>Circuito</span><select id="m-track" data-mg="track"'+w+'>'+tracksOptions(+M.track)+'</select></label>'
+   +'<p class="muted">Escribe la llegada de cada piloto. A quien no acabe, cámbiale el estado: no necesita posición. Los puntos se calculan solos, pero puedes cambiarlos. La salida es opcional.</p>'
+   +(!M.edit&&free.length?'<div class="note">Sin equipo y fuera de la parrilla: '+esc(listEs(free.map(function(p){return p.name})))+'.</div>':'')
+   +'<div class="mlist">'+rows+'</div>'
+   +'<label class="fld"><span>Vuelta rápida (opcional)</span><select data-mg="fl"'+w+'>'+opts(E,M.fl,'Sin indicar')+'</select></label>'
+   +(ps.length>1?'<fieldset><legend>Toques entre jugadores (opcional)</legend><p class="muted">Suben la rivalidad entre los dos.</p>'+M.coll.map(function(c,i){return '<div class="row2"><select data-mg="c'+i+'0" aria-label="Toque '+(i+1)+', primer piloto"'+w+'>'+opts(ps,c[0],'Nadie')+'</select><select data-mg="c'+i+'1" aria-label="Toque '+(i+1)+', segundo piloto"'+w+'>'+opts(ps,c[1],'Nadie')+'</select></div>'}).join('')+'</fieldset>':'')
+   +'<div class="btns"><button class="btn" type="submit"'+w+'>'+(M.edit?'Guardar cambios':'Guardar carrera')+'</button><button class="btn ghost" type="button" data-act="manclear">'+(M.edit?'Cancelar edición':'Vaciar')+'</button></div></form></section>'}
+function manSet(t){if(!S.man)return;
+  if(t.dataset.man){var v=manVal(t.dataset.man);v[t.dataset.f]=t.value;
+    if(t.dataset.f==='pos'||t.dataset.f==='st'){var e=document.querySelector('[data-man="'+t.dataset.man+'"][data-f="pts"]');if(e)e.placeholder=manAuto(v)}}
+  else{var g=t.dataset.mg;if(g==='track'||g==='fl')S.man[g]=t.value;else S.man.coll[+g[1]][+g[2]]=t.value}}
+/* Valida el formulario y devuelve la carrera lista para guardar. */
+function manBuild(m){var M=S.man,E=manEntries(m),fin=[],out=[],miss=[],gr={},num=function(x){var n=parseInt(x,10);return isNaN(n)?0:n};
+  E.forEach(function(e,i){var v=manVal(e.k);if(v.st==='N')return;var x={e:e,st:v.st,pos:num(v.pos),grid:num(v.grid),pts:v.pts===''?null:num(v.pts),i:i};
+    if(x.grid){if(x.grid<0||x.grid>E.length)throw new Error('La salida de '+e.name+' no es válida.');if(gr[x.grid])throw new Error(gr[x.grid]+' y '+e.name+' tienen la misma salida (P'+x.grid+').');gr[x.grid]=e.name}
+    if(x.pts!==null&&(x.pts<0||x.pts>60))throw new Error('Los puntos de '+e.name+' no son válidos.');
+    if(x.st==='F'){if(!x.pos)miss.push(e.name);fin.push(x)}else out.push(x)});
+  if(miss.length)throw new Error('Falta la llegada de '+(miss.length>4?miss.length+' pilotos':listEs(miss))+'. Si no acabaron, cambia su estado.');
+  if(!fin.length)throw new Error('Al menos un piloto tiene que terminar.');
+  fin.sort(function(a,b){return a.pos-b.pos});
+  fin.forEach(function(x,i){if(i&&fin[i-1].pos===x.pos)throw new Error(fin[i-1].e.name+' y '+x.e.name+' tienen la misma llegada (P'+x.pos+').')});
+  fin.forEach(function(x,i){if(x.pos!==i+1)throw new Error('Falta el piloto que acabó P'+(i+1)+'.')});
+  out.sort(function(a,b){return (a.st==='D'?1:0)-(b.st==='D'?1:0)||(a.pos||99)-(b.pos||99)||a.i-b.i});
+  var ci={},map={},rows=fin.concat(out).map(function(x,i){var c=100+i;ci[x.e.k]=c;if(x.e.uid)map[c]=x.e.uid;return [i+1,x.e.name,x.e.team,x.grid,x.pts===null?computePts(i+1,x.st):x.pts,x.st,0,x.e.uid?1:0,c]});
+  var ev={};if(M.fl&&ci[M.fl]!==undefined)ev.fl=[ci[M.fl]];
+  var cl=M.coll.filter(function(c){return c[0]&&c[1]&&c[0]!==c[1]&&ci[c[0]]!==undefined&&ci[c[1]]!==undefined}).map(function(c){return [ci[c[0]],ci[c[1]]]});if(cl.length)ev.coll=cl;
+  var id=M.edit?M.edit.id:'m_'+Date.now().toString(36);
+  return {id:id,sid:'',at:M.edit?M.edit.at:Date.now(),sn:M.edit?M.edit.sn:m.sn,trackId:+M.track,laps:0,src:'manual',stype:15,clsj:JSON.stringify(rows),evj:JSON.stringify(ev),map:map}}
+function manLoad(m,r){var v={},kc={},E=r.rows.map(function(x,i){var u=r.map[x[8]],k=(u?'p_'+u:'x_'+i);kc[x[8]]=k;v[k]={pos:x[5]==='F'?String(x[0]):'',grid:x[3]?String(x[3]):'',pts:x[4]===computePts(x[0],x[5])?'':String(x[4]),st:x[5]};return {k:k,uid:u||null,name:u&&m.by[u]?m.by[u].name:x[1],team:x[2]}});
+  var c=(r.ev.coll||[]).slice(0,2).map(function(q){return [kc[q[0]]||'',kc[q[1]]||'']});while(c.length<2)c.push(['','']);
+  S.man={track:r.trackId,fl:r.ev.fl?(kc[r.ev.fl[0]]||''):'',coll:c,v:v,edit:{id:r.id,at:r.at,sn:r.sn||1,entries:E}}}
+function showMeet(){var e=$('#reunion');if(e)e.scrollIntoView()}
 function sesionCard(){return window.fbSession?'<section class="card"><h4>Sesión</h4><p class="muted" style="margin-bottom:10px">Conectado como '+esc(window.fbSession.email)+'</p><button class="btn ghost" type="button" data-act="fbout">Cerrar sesión</button></section>':''}
 function viewGestion(m){var L=S.league,dis=S.db?'':' disabled',h='',w=canWrite()?'':' disabled';
   h+='<section class="card"><h4>'+(L?'Campeonato':'Crear el campeonato')+'</h4><form id="league-form" autocomplete="off"><label class="fld"><span>Nombre</span><input id="l-name" type="text" maxlength="40" required value="'+esc(L?L.name:'')+'" placeholder="Copa de los sábados"></label>'
-   +'<label class="fld"><span>Temporada</span><input id="l-season" type="number" inputmode="numeric" min="1950" max="2100" value="'+esc(L?L.season:2025)+'"></label><div class="btns"><button class="btn" type="submit"'+dis+'>'+(L?'Guardar':'Crear campeonato')+'</button></div></form></section>';
-  if(!L)return h+'<p class="muted">Cuando exista el campeonato podréis cargar carreras desde aquí.</p>'+sesionCard();
+   +'<label class="fld"><span>Temporada</span><input id="l-season" type="number" inputmode="numeric" min="1950" max="2100" value="'+esc(L?L.season:2025)+'"></label><label class="fld"><span>Carreras de la temporada</span><input id="l-nr" type="number" inputmode="numeric" min="4" max="40" value="'+seasonLen(L)+'"></label><p class="muted">El mercado de fichajes se abre a la mitad y al terminar la última.</p><div class="btns"><button class="btn" type="submit"'+dis+'>'+(L?'Guardar':'Crear campeonato')+'</button></div></form></section>';
+  if(!L)return h+'<p class="muted">Cuando exista el campeonato podréis añadir resultados desde aquí.</p>'+sesionCard();
   h+=readOnly();
-  h+='<details class="card" open><summary>Cargar una carrera con el puente</summary><div class="stack"><ol class="steps"><li>En un PC, ejecutad <code>python f1_puente.py</code> y jugad la carrera. Al acabar, copia un código.</li>'
-   +'<li>En F1 25, Ajustes › Telemetría: UDP sí, difusión no, IP <code>127.0.0.1</code>, puerto <code>20777</code>, formato <code>2025</code>. Todos los jugadores con telemetría en pública.</li><li>Pegad el código aquí y decid qué coche es de cada uno.</li></ol>'
-   +'<label class="fld"><span>Código del puente</span><textarea id="code" placeholder="F1C1.…"'+w+'></textarea></label><div class="btns"><button class="btn" type="button" data-act="readcode"'+w+'>Leer código</button></div><div id="imp"></div></div></details>';
-  var rows=m.players.map(function(p){return '<div class="card" style="background:var(--surface2)"><div class="row3"><b class="lbl" style="grid-column:1/-1;color:var(--ink)">'+esc(p.name)+'</b>'
-   +'<label class="fld"><span>Llegada</span><input id="mm-'+esc(p.uid)+'-pos" type="number" inputmode="numeric" min="1" max="22" data-mm="'+esc(p.uid)+'"></label><label class="fld"><span>Salida</span><input id="mm-'+esc(p.uid)+'-grid" type="number" inputmode="numeric" min="0" max="22"></label><label class="fld"><span>Puntos</span><input id="mm-'+esc(p.uid)+'-pts" type="number" inputmode="numeric" min="0" max="26" value="0"></label></div>'
-   +'<label class="fld" style="margin-top:8px"><span>Estado</span><select id="mm-'+esc(p.uid)+'-st"><option value="F">Terminó</option><option value="R">Abandonó</option><option value="D">Descalificado</option></select></label></div>'}).join('');
-  h+='<details class="card"><summary>A mano</summary><form id="manual" autocomplete="off"><label class="fld"><span>Circuito</span><select id="m-track">'+tracksOptions(m.rp.pv.trackId)+'</select></label>'
-   +(rows||'<p class="muted">Todavía no hay pilotos.</p>')+'<p class="muted">Deja vacía la llegada de quien no corra.</p><div class="btns"><button class="btn" type="submit"'+(m.players.length&&canWrite()?'':' disabled')+'>Guardar carrera</button></div></form></details>';
+  if(S.races.length>=seasonLen(m.L)){var an=S.delArm==='newseason';h+='<section class="card"><h4>Temporada completa</h4><p>Se han corrido las '+seasonLen(m.L)+' carreras. Cuando todos hayan decidido su equipo con su representante, inicia la siguiente: la clasificación y los medidores empiezan de cero, y esta temporada queda guardada en Campeonato.</p><div class="btns" style="margin-top:12px"><button class="btn'+(an?' danger':'')+'" type="button" data-act="newseason"'+w+'>'+(an?'Confirmar: iniciar temporada '+((+m.L.season||0)+1):'Iniciar nueva temporada')+'</button></div></section>'}
+  h+=manForm(m);
   h+='<details class="card"><summary>Parrilla de pilotos reales</summary><form id="grid-form" autocomplete="off"><p class="muted" style="margin-bottom:10px">Los jugadores ocupan los asientos de estos pilotos. Cambia un nombre si tu juego tiene otra alineación.</p><div class="cmap">'
    +[0,1,2,3,4,5,6,7,8,9].map(function(t){return '<div class="gteam"><b class="lbl" style="color:var(--ink)">'+dot(t)+esc(teamName(t))+'</b><label class="fld"><span>Asiento 1</span><input id="g-'+t+'-0" type="text" maxlength="30" value="'+esc(m.realOf(t,1))+'"'+w+'></label><label class="fld"><span>Asiento 2</span><input id="g-'+t+'-1" type="text" maxlength="30" value="'+esc(m.realOf(t,2))+'"'+w+'></label></div>'}).join('')
    +'</div><div class="btns" style="margin-top:12px"><button class="btn" type="submit"'+w+'>Guardar parrilla</button><button class="btn ghost" type="button" data-act="gridreset"'+w+'>Restaurar la de 2025</button></div></form></details>';
-  var rs=S.races.map(function(r,i){var arm=S.delArm===r.id;return '<tr><td class="n">'+(i+1)+'</td><td>'+esc(trackName(r.trackId))+'</td><td>'+(r.src==='auto'?'Puente':'A mano')+'</td><td class="n"><button class="btn sm '+(arm?'danger':'ghost')+'" type="button" data-act="delrace" data-id="'+esc(r.id)+'"'+w+'>'+(arm?'Confirmar':'Borrar')+'</button></td></tr>'}).join('');
-  h+='<section class="card"><h4>Carreras guardadas</h4><div class="tw"><table class="compact"><thead><tr><th class="n">R</th><th>Circuito</th><th>Origen</th><th></th></tr></thead><tbody>'+(rs||'<tr><td colspan="4" class="muted">Ninguna todavía.</td></tr>')+'</tbody></table></div></section>';
+  var rs=S.races.map(function(r,i){var arm=S.delArm===r.id;return '<tr><td class="n">'+(i+1)+'</td><td>'+esc(trackName(r.trackId))+'</td><td class="n">'+r.rows.length+'</td><td class="n">'+(r.src==='manual'?'<button class="btn sm ghost" type="button" data-act="editrace" data-id="'+esc(r.id)+'"'+w+'>Editar</button> ':'')+'<button class="btn sm '+(arm?'danger':'ghost')+'" type="button" data-act="delrace" data-id="'+esc(r.id)+'"'+w+'>'+(arm?'Confirmar':'Borrar')+'</button></td></tr>'}).join('');
+  h+='<section class="card"><h4>Carreras guardadas</h4><div class="tw"><table class="compact"><thead><tr><th class="n">R</th><th>Circuito</th><th class="n">Pilotos</th><th></th></tr></thead><tbody>'+(rs||'<tr><td colspan="4" class="muted">Ninguna todavía.</td></tr>')+'</tbody></table></div></section>';
   h+=sesionCard();
   var ps=m.players.map(function(p){var s=m.seatOf[p.uid],a1=S.delArm==='seat:'+p.uid,a2=S.delArm==='pl:'+p.uid;
     return '<tr><td>'+esc(p.name)+'</td><td>'+(s?dot(s.team)+esc(teamName(s.team)):'<span class="muted">sin equipo</span>')+'</td><td class="n">'+(s?'<button class="btn sm '+(a1?'danger':'ghost')+'" type="button" data-act="freeseat" data-uid="'+esc(p.uid)+'"'+w+'>'+(a1?'Confirmar':'Liberar')+'</button> ':'')
     +'<button class="btn sm '+(a2?'danger':'ghost')+'" type="button" data-act="delplayer" data-uid="'+esc(p.uid)+'"'+w+'>'+(a2?'Confirmar':'Borrar')+'</button></td></tr>'}).join('');
   h+='<section class="card"><h4>Pilotos y asientos</h4><div class="tw"><table class="compact"><thead><tr><th>Piloto</th><th>Equipo</th><th></th></tr></thead><tbody>'+(ps||'<tr><td colspan="3" class="muted">Nadie se ha apuntado.</td></tr>')+'</tbody></table></div></section>';
   return h}
-var VIEWS={portada:viewPortada,noticias:viewNoticias,campeonato:viewCampeonato,parrilla:viewParrilla,piloto:viewPiloto,gestion:viewGestion};
+var VIEWS={portada:viewPortada,noticias:viewNoticias,campeonato:viewCampeonato,parrilla:viewParrilla,piloto:viewPiloto,agente:viewAgente,gestion:viewGestion};
 
 /* ---- render ---- */
 function ready(){return S.noDb||S.slow||(S.loaded.l&&S.loaded.p&&S.loaded.s&&S.loaded.r)}
@@ -988,18 +1235,15 @@ function render(){var m=getModel();setHeader(m);
   var v=$('#view');if(!ready()){v.innerHTML='<div class="note">Cargando el campeonato…</div>';return}
   var pre=S.noDb?'<div class="note warn">No se puede conectar con los datos compartidos. '+(window.FB_MODE?'Revisa la configuración de Firebase y tu conexión.':'Inicia sesión en Claude y vuelve a abrir la página.')+'</div>':(S.slow&&!(S.loaded.l&&S.loaded.p&&S.loaded.s&&S.loaded.r)?'<div class="note warn">Los datos compartidos tardan en responder. Puede que lo que ves no esté actualizado.</div>':'');
   v.innerHTML=pre+VIEWS[S.tab](m);
-  if(S.tab==='gestion'){wireManual();if(S.imp)showImp()}}
+}
 function onData(){bump();
   if(typing()){setHeader(getModel());return}
-  if(S.tab==='gestion'&&(S.imp||($('#code')&&$('#code').value))){setHeader(getModel());return}
   if(ready()&&!S.redirected){var m=getModel();
     if(S.tab==='portada'&&canWrite()){if(!m.L){S.redirected=true;location.hash='#gestion';return}
       if(!m.me&&!S.spectate){S.redirected=true;location.hash='#piloto';return}}}
   render()}
 function route(){var h=(location.hash||'').replace('#','');S.tab=TABS.indexOf(h)>=0?h:'portada';S.delArm=null;render();window.scrollTo(0,0)}
 window.addEventListener('hashchange',route);
-function wireManual(){var m=getModel();m.players.forEach(function(p){var pos=$('#mm-'+p.uid+'-pos'),st=$('#mm-'+p.uid+'-st'),pts=$('#mm-'+p.uid+'-pts');if(!pos)return;var touched=false;
-  pts.addEventListener('input',function(){touched=true});var upd=function(){if(!touched)pts.value=computePts(+pos.value,st.value)};pos.addEventListener('input',upd);st.addEventListener('change',upd)})}
 
 /* ---- escritura ---- */
 function rd(id,def){var e=$('#'+id),v=e?parseInt(e.value,10):NaN;return isNaN(v)?def:v}
@@ -1025,10 +1269,10 @@ async function act(e){var t=e.target.closest('[data-act]');if(!t||t.disabled)ret
   else if(a==='obfinish'){var er2=obCheck(S.ob);if(er2)return flash(er2,'warn');if(!S.db||!m.L)throw new Error('Falta el campeonato. Crealo en Gestión.');
     var v=S.ob.v,p={origin:v.origin,exp:v.exp,academy:v.academy,backing:v.backing,style:v.style,str:v.str.slice(0,2),weak:v.weak,level:v.level,persona:v.persona,goal:v.goal,dream:v.dream};
     var offers=genOffers(p,m.L.seed,S.uid,0,teamsFull(m.teamSeats));
-    await S.db.doc('players/'+S.uid).set({uid:S.uid,name:v.name.trim().slice(0,24),num:parseInt(v.num,10),nat:v.nat,tag:v.tag.trim().slice(0,30),bio:v.bio.trim().slice(0,140),p:p,offers:offers,rev:0,at:Date.now()});
+    await S.db.doc('players/'+S.uid).set({uid:S.uid,name:v.name.trim().slice(0,24),num:parseInt(v.num,10),nat:v.nat,bio:v.bio.trim().slice(0,140),p:p,offers:offers,rev:0,at:Date.now()});
     S.ob=null;flash('Piloto creado. Estas son tus ofertas.');location.hash='#piloto';bump();render()}
   else if(a==='sign'){if(m.seatOf[S.uid])throw new Error('Ya tienes equipo. Rescinde el contrato antes de firmar otro.');
-    var team=+t.dataset.team,n=await claimSeat(team,S.uid,t.dataset.role,+t.dataset.n||0);if(!n)throw new Error('Ese asiento ya está ocupado. Elige otro o pide otras ofertas.');flash('Contrato firmado con '+teamName(team)+'.')}
+    var team=+t.dataset.team;if(tierOf(team)===1)throw new Error('Los equipos grandes solo fichan a través de tu representante.');var n=await claimSeat(team,S.uid,t.dataset.role,+t.dataset.n||0);if(!n)throw new Error('Ese asiento ya está ocupado. Elige otro o pide otras ofertas.');flash('Contrato firmado con '+teamName(team)+'.')}
   else if(a==='answer'){var qid=t.dataset.qid,idx=+t.dataset.idx;if(!m.me||S.press[qid]||S.busy)return;
     var lr=m.rp.rounds[m.rp.rounds.length-1],lp=lr&&lr.P.filter(function(p){return p.uid===S.uid})[0],qq=lp&&lp.q.filter(function(q){return q.id===qid})[0];
     if(!qq||!qq.opts[idx])throw new Error('Esa pregunta ya no está abierta.');
@@ -1038,59 +1282,71 @@ async function act(e){var t=e.target.closest('[data-act]');if(!t||t.disabled)ret
     if(m.rp.riv.filter(function(x){return x.a===S.uid}).length>=3)throw new Error('Ya tienes tres rivalidades. Termina una para declarar otra.');
     if(isAi(v)){if(!m.aiPool.some(function(p){return 'ai:'+p.name===v}))throw new Error('Ese piloto ya no está en la parrilla.')}else if(!m.by[v]||v===S.uid)throw new Error('Ese piloto no existe.');
     var rid=S.uid+'-'+(isAi(v)?'ai_'+slug(v.slice(3)):v);if(S.rivs[rid])throw new Error('Ya tienes esa rivalidad.');
-    await S.db.doc('rivalries/'+rid).set({a:S.uid,t:v,at:Date.now(),n0:S.races.length});flash('Rivalidad declarada contra '+eName(m,v)+'. Cuenta desde la próxima carrera.')}
+    await S.db.doc('rivalries/'+rid).set({a:S.uid,t:v,at:Date.now(),n0:S.races.length,sn:m.sn});flash('Rivalidad declarada contra '+eName(m,v)+'. Cuenta desde la próxima carrera.')}
   else if(a==='rivend'){var rv=t.dataset.id,rk2='rv:'+rv,rd0=S.rivs[rv];if(!rd0||(rd0.a!==S.uid&&rd0.t!==S.uid))return;if(S.delArm!==rk2){S.delArm=rk2;render();return}S.delArm=null;await S.db.doc('rivalries/'+rv).delete();flash('Rivalidad terminada.')}
   else if(a==='fbout'){if(window.fbSession)await window.fbSession.signOut()}
   else if(a==='gridreset'){if(!m.L)return;var gr={};for(var q2=0;q2<=9;q2++)gr[q2]=REAL_GRID[q2].slice();await S.db.doc('league/main').update({grid:gr});flash('Parrilla de 2025 restaurada.')}
   else if(a==='unsign'){var s=m.seatOf[S.uid];if(!s)return;if(S.delArm!=='unsign'){S.delArm='unsign';render();return}S.delArm=null;await S.db.doc('seats/'+s.id).delete();flash('Contrato rescindido.')}
   else if(a==='renew'){var me=m.me;if(!me)return;var rev=(me.rev||0)+1;if(rev>6)throw new Error('Ya has pedido muchas ofertas. Espera a que cambie la parrilla.');
     var no=genOffers(me.p||{},m.L.seed,S.uid,rev,teamsFull(m.teamSeats));await S.db.doc('players/'+S.uid).update({offers:no,rev:rev});flash('Ofertas nuevas.')}
-  else if(a==='readcode'){var obj=decodeCode($('#code').value);if(obj.sid&&S.races.some(function(r){return r.sid===obj.sid}))throw new Error('Esa carrera ya está cargada.');
-    S.imp={obj:obj,map:suggestMapChamp(obj,m)};showImp()}
-  else if(a==='cancelcode'){S.imp=null;showImp()}
-  else if(a==='savecode'){var I=S.imp,rec=champRaceFromCode(I.obj,I.map);if(S.races.some(function(r){return r.id===rec.id}))throw new Error('Esa carrera ya está cargada.');
-    await S.db.doc('races/'+rec.id).set(rec);
-    for(var ci in I.map){var uid=I.map[ci],pl=m.by[uid];if(pl&&!pl.tag){var row=I.obj.cls.filter(function(r){return String(r[8])===ci})[0];if(row)await S.db.doc('players/'+uid).update({tag:String(row[1]).slice(0,30)})}}
-    S.imp=null;$('#code').value='';showImp();flash('Carrera guardada. Ya hay noticias nuevas.');onData()}
+  else if(a==='manclear'){S.man=null;render()}
+  else if(a==='editrace'){var er3=S.races.filter(function(r){return r.id===t.dataset.id})[0];if(!er3)return;manLoad(m,er3);render();$('#man-card').scrollIntoView()}
+  else if(a==='newseason'){if(S.races.length<seasonLen(m.L))return;if(S.delArm!=='newseason'){S.delArm='newseason';render();return}S.delArm=null;
+    await S.db.doc('league/main').update({season:(+m.L.season||2025)+1,sn:m.sn+1,nextN:0,nextId:null});S.man=null;S.meet=null;flash('Nueva temporada en marcha.')}
+  else if(a==='meetopen'){S.meet=t.dataset.id;render();showMeet()}
+  else if(a==='meetclose'){S.meet=null;render()}
+  else if(a==='meetnew'){if(S.busy||!m.me)return;var mt=+t.dataset.team,wn=winOf(m),mid=meetId(m,S.uid,wn,mt),iv=mkOf(m,S.uid).I[mt];
+    if(S.moves[moveId(m,S.uid,wn)])throw new Error('Ya has tomado tu decisión en este mercado.');if(!(iv>=INT_MEET)||!targetSeat(m,mt))throw new Error('Ese equipo ya no quiere reunirse.');
+    if(myMeets(m,S.uid,wn).length>=MAX_MEET)throw new Error('Ya has tenido tres reuniones en esta mitad de temporada.');
+    if(!S.meets[mid]){var md={id:mid,uid:S.uid,team:mt,sn:m.sn,per:wn.per,int:iv,ans:[],at:Date.now()};S.busy=true;
+      try{await S.db.doc('meetings/'+mid).set(md);if(!S.meets[mid])S.meets[mid]=md}finally{S.busy=false}}
+    S.meet=mid;bump();render();showMeet()}
+  else if(a==='meetans'){var dm=S.meets[t.dataset.id];if(!dm||S.busy||dm.uid!==S.uid)return;var oa=dm.ans||[];if(oa.length!==+t.dataset.step||oa.length>=MSTEPS)return;
+    var na=oa.concat([+t.dataset.idx]);S.busy=true;S.meets[dm.id]=Object.assign({},dm,{ans:na});bump();render();
+    try{await S.db.doc('meetings/'+dm.id).update({ans:na})}catch(e2){S.meets[dm.id]=dm;bump();render();throw e2}finally{S.busy=false}}
+  else if(a==='move'||a==='stay'){var w2=winOf(m),mvid=moveId(m,S.uid,w2),cs=m.seatOf[S.uid],to=a==='stay'?(cs?cs.team:-1):+t.dataset.team,ak=a==='stay'?'stay':'mv:'+to;
+    if(!w2.open)throw new Error('El mercado está cerrado.');if(S.moves[mvid])throw new Error('Ya has tomado tu decisión en este mercado.');if(to<0||S.busy)return;
+    if(S.delArm!==ak){S.delArm=ak;render();return}S.delArm=null;
+    var mv={id:mvid,uid:S.uid,from:cs?cs.team:-1,to:to,sn:m.sn,n:m.rp.rounds.length,per:w2.per,at:Date.now()};S.busy=true;
+    try{if(a==='stay'){mv.stay=true;await S.db.doc('moves/'+mvid).set(mv);flash('Sigues en '+teamName(to)+'.')}
+      else{var dmv=S.meets[meetId(m,S.uid,w2,to)],rmv=dmv&&playMeet(m,dmv);if(!rmv||!rmv.done||!rmv.res.ok)throw new Error('No tienes una oferta de ese equipo.');
+        var ts=targetSeat(m,to);if(!ts)throw new Error('Ya no les queda ningún asiento libre.');mv.real=ts.name;mv.role=rmv.res.role;
+        await S.db.moveSeat({uid:S.uid,from:cs?'seats/'+cs.id:null,to:'seats/'+to+'-'+ts.n,seat:{team:to,n:ts.n,uid:S.uid,role:rmv.res.role,at:mv.at,mv:mvid},move:'moves/'+mvid,moveDoc:mv});S.meet=null;flash('¡Fichaje cerrado! Ahora corres para '+teamName(to)+'.')}}
+    finally{S.busy=false;render()}}
   else if(a==='delrace'){var id=t.dataset.id;if(S.delArm!==id){S.delArm=id;render();return}S.delArm=null;await S.db.doc('races/'+id).delete();flash('Carrera borrada.')}
   else if(a==='freeseat'){var u=t.dataset.uid,k='seat:'+u;if(S.delArm!==k){S.delArm=k;render();return}S.delArm=null;var ss=m.seatOf[u];if(ss)await S.db.doc('seats/'+ss.id).delete();flash('Asiento liberado.')}
   else if(a==='delplayer'){var u2=t.dataset.uid,k2='pl:'+u2;if(S.delArm!==k2){S.delArm=k2;render();return}S.delArm=null;var s2=m.seatOf[u2];if(s2)await S.db.doc('seats/'+s2.id).delete();
     for(var rid2 in S.rivs){if(S.rivs[rid2].a===u2||S.rivs[rid2].t===u2)await S.db.doc('rivalries/'+rid2).delete()}
+    for(var mi in S.meets){if(S.meets[mi].uid===u2)await S.db.doc('meetings/'+mi).delete()}
+    for(var mo2 in S.moves){if(S.moves[mo2].uid===u2)await S.db.doc('moves/'+mo2).delete()}
     await S.db.doc('players/'+u2).delete();flash('Piloto borrado.')}
   }catch(err){flash(err&&err.message?err.message:'No se ha podido completar la acción.','warn')}}
 document.addEventListener('click',act);
 function setOb(t){var k=t.dataset.ob,o=S.ob;if(!o)return;
   if(t.type==='checkbox'){var a=o.v[k]||[];if(t.checked){if(a.length>=2){t.checked=false;flash('Elige solo dos puntos fuertes.','warn');return}a.push(t.value)}else a=a.filter(function(x){return x!==t.value});o.v[k]=a}
   else o.v[k]=t.value}
-document.addEventListener('input',function(e){var t=e.target;if(t.dataset&&t.dataset.ob&&t.type!=='radio'&&t.type!=='checkbox')setOb(t)});
+document.addEventListener('input',function(e){var t=e.target;if(t.dataset&&(t.dataset.man||t.dataset.mg))manSet(t);if(t.dataset&&t.dataset.ob&&t.type!=='radio'&&t.type!=='checkbox')setOb(t)});
 document.addEventListener('change',async function(e){var t=e.target;
   try{
   if(t.dataset&&t.dataset.ob){setOb(t)}
-  else if(t.dataset&&t.dataset.act==='cmap'&&S.imp){S.imp.map[t.dataset.ci]=t.value;showImp()}
+  else if(t.dataset&&(t.dataset.man||t.dataset.mg))manSet(t)
   else if(t.id==='nextSel'&&canWrite()){var n=getModel().rp.pv.n;await S.db.doc('league/main').update({nextN:n,nextId:+t.value})}
   }catch(err){flash(err&&err.message?err.message:'No se ha podido guardar.','warn')}});
 document.addEventListener('submit',async function(e){e.preventDefault();var f=e.target,m=getModel();
   try{
-  if(f.id==='league-form'){if(!S.db)throw new Error('No hay conexión con los datos compartidos.');var name=$('#l-name').value.trim(),season=rd('l-season',2025);if(!name)throw new Error('Ponle un nombre al campeonato.');
+  if(f.id==='league-form'){if(!S.db)throw new Error('No hay conexión con los datos compartidos.');var name=$('#l-name').value.trim(),season=rd('l-season',2025),nr=rd('l-nr',24);if(nr<4||nr>40)throw new Error('La temporada debe tener entre 4 y 40 carreras.');if(!name)throw new Error('Ponle un nombre al campeonato.');
     var existed=!!S.league;
-    if(existed)await S.db.doc('league/main').update({name:name,season:season});
-    else{await S.db.doc('league/main').set({name:name,season:season,seed:Math.random().toString(36).slice(2,8),createdAt:Date.now()})}
+    if(existed)await S.db.doc('league/main').update({name:name,season:season,nr:nr});
+    else{await S.db.doc('league/main').set({name:name,season:season,nr:nr,sn:1,seed:Math.random().toString(36).slice(2,8),createdAt:Date.now()})}
     flash(existed?'Guardado.':'Campeonato creado.');if(!existed)location.hash='#piloto'}
   else if(f.id==='grid-form'){if(!m.L||!canWrite())throw new Error('Necesitas acceso de escritura.');var gg={};
     for(var t3=0;t3<=9;t3++){var a1=$('#g-'+t3+'-0').value.trim(),a2=$('#g-'+t3+'-1').value.trim();if(!a1||!a2)throw new Error('Falta un nombre en '+teamName(t3)+'.');if(normName(a1)===normName(a2))throw new Error('Los dos pilotos de '+teamName(t3)+' no pueden ser el mismo.');gg[t3]=[a1.slice(0,30),a2.slice(0,30)]}
     await S.db.doc('league/main').update({grid:gg});flash('Parrilla guardada.')}
   else if(f.id==='edit-form'){var nm=$('#ed-name').value.trim();if(!nm)throw new Error('El nombre no puede estar vacío.');var num=rd('ed-num',0);if(num<1||num>99)throw new Error('El número debe estar entre 1 y 99.');
-    await S.db.doc('players/'+S.uid).update({name:nm.slice(0,24),num:num,tag:$('#ed-tag').value.trim().slice(0,30),bio:$('#ed-bio').value.trim().slice(0,140)});flash('Guardado.')}
-  else if(f.id==='manual'){if(!canWrite())throw new Error('Necesitas acceso de escritura.');
-    var rows=[],used={},k=0;
-    m.players.forEach(function(p){var pos=rd('mm-'+p.uid+'-pos',0);if(!pos)return;var st=$('#mm-'+p.uid+'-st').value;
-      if(st==='F'){if(used[pos])throw new Error('Dos pilotos no pueden terminar en la misma posición.');used[pos]=1}
-      var s=m.seatOf[p.uid];rows.push([pos,p.name,s?s.team:-1,rd('mm-'+p.uid+'-grid',0),rd('mm-'+p.uid+'-pts',0),st,0,1,100+k,p.uid]);k++});
-    if(!rows.length)throw new Error('Pon la llegada de al menos un piloto.');
-    rows.sort(function(a,b){return a[0]-b[0]});var map={};rows.forEach(function(r){map[r[8]]=r[9];r.pop()});
-    var id='m_'+Date.now().toString(36);
-    await S.db.doc('races/'+id).set({id:id,sid:'',at:Date.now(),trackId:+$('#m-track').value,laps:0,src:'manual',stype:15,clsj:JSON.stringify(rows),evj:'{}',map:map});
-    f.reset();flash('Carrera guardada.');location.hash='#portada'}
+    await S.db.doc('players/'+S.uid).update({name:nm.slice(0,24),num:num,bio:$('#ed-bio').value.trim().slice(0,140)});flash('Guardado.')}
+  else if(f.id==='manual'){if(!canWrite())throw new Error('Necesitas acceso de escritura.');if(S.busy)return;
+    var rec=manBuild(m),ed=!!S.man.edit;S.busy=true;try{await S.db.doc('races/'+rec.id).set(rec)}finally{S.busy=false}
+    S.man=null;flash(ed?'Cambios guardados.':'Carrera guardada. Ya hay noticias nuevas.');location.hash='#portada'}
   }catch(err){flash(err&&err.message?err.message:'No se ha podido guardar.','warn')}});
 
 /* ---- datos compartidos ---- */
@@ -1112,7 +1368,9 @@ async function start(){
   db.collection('seats').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=d.data()});S.seats=o;done('s')},fail);
   db.collection('press').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=d.data()});S.press=o;onData()},function(){});
   db.collection('rivalries').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=d.data()});S.rivs=o;onData()},function(){});
-  db.collection('races').onSnapshot(function(q){S.races=q.docs.map(function(d){return normChampRace(d.data(),d.id)}).sort(function(x,y){return x.at-y.at});done('r')},fail)}
+  db.collection('meetings').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=Object.assign({},d.data(),{id:d.id})});S.meets=o;onData()},function(){});
+  db.collection('moves').onSnapshot(function(q){var o={};q.docs.forEach(function(d){o[d.id]=d.data()});S.moves=o;onData()},function(){});
+  db.collection('races').onSnapshot(function(q){S.allRaces=q.docs.map(function(d){return normChampRace(d.data(),d.id)}).sort(function(x,y){return x.at-y.at});done('r')},fail)}
 start();
 })();
 
