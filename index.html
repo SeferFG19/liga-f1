@@ -195,17 +195,6 @@ code{font:500 .85em var(--f-mono);background:var(--surface2);padding:1px 5px;bor
 .pick span{min-width:0;overflow-wrap:anywhere}
 fieldset.plain{border:0;padding:0}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
-.tcards{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:680px){.tcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.tcard{display:flex;flex-direction:column;gap:10px;padding:0 0 12px;overflow:hidden}
-.tcard .th{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface2);border-bottom:1px solid var(--line)}
-.tcard .th i{width:6px;align-self:stretch;background:var(--c)}
-.tcard .th h3{font:800 1.3rem/1 var(--f-disp);text-transform:uppercase;letter-spacing:.03em}
-.tcard .th .chip{margin-left:auto}
-.seat{display:flex;flex-direction:column;gap:2px;padding:0 14px}
-.seat b{font:700 1.05rem/1.1 var(--f-disp);text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere}
-.seat.free b{color:var(--ink2)}
-.seat small{color:var(--ink2);font-size:.88rem}
 .offers{display:flex;flex-direction:column;gap:14px}
 .offer{display:flex;flex-direction:column;gap:10px;padding:0 0 14px;overflow:hidden}
 .offer .th{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface2);border-bottom:1px solid var(--line)}
@@ -253,6 +242,11 @@ fieldset.plain{border:0;padding:0}
 .mrow label span{display:block;font:500 .68rem/1.6 var(--f-mono);color:var(--ink2)}
 .mrow input,.mrow select{padding:8px}
 @media(min-width:780px){.mrow{grid-template-columns:minmax(0,1fr) 80px 80px 80px 150px;align-items:center}.mrow .mn{grid-column:auto}}
+.duel .dn{display:flex;justify-content:space-between;gap:12px;color:var(--ink2)}
+.duel .dn span{min-width:0;overflow-wrap:anywhere}.duel .dn span:last-child{text-align:right}
+.duel .dn .w{color:var(--ink);font-weight:700}
+.duel .db{display:flex;gap:2px;height:12px;margin-block:6px 4px;border-radius:2px;overflow:hidden}
+.duel .db i{display:block;background:var(--line)}.duel .db .w{background:var(--accent)}
 /* ---- representante ---- */
 .agm{padding:10px 12px;border-left:3px solid var(--line);background:var(--surface2);border-radius:0 5px 5px 0;margin-top:8px}
 .agm.hot{border-left-color:var(--accent)}
@@ -275,7 +269,6 @@ fieldset.plain{border:0;padding:0}
         <a href="#portada" data-tab="portada">Portada</a>
         <a href="#noticias" data-tab="noticias">Noticias</a>
         <a href="#campeonato" data-tab="campeonato">Campeonato</a>
-        <a href="#parrilla" data-tab="parrilla">Parrilla</a>
         <a href="#piloto" data-tab="piloto">Mi piloto</a>
         <a href="#agente" data-tab="agente">Representante</a>
         <a href="#gestion" data-tab="gestion">Gestión</a>
@@ -345,6 +338,13 @@ var DB={
     update:function(d){return ref.update(d)},
     delete:function(){return ref.delete()},
     onSnapshot:function(next,err){return ref.onSnapshot(function(s){next(snapDoc(s))},function(e){fail(e);if(err)err(e)})}}},
+  /* Lee toda la liga directamente del servidor, sin usar datos guardados en el navegador. */
+  readAll:async function(cols){var out={};
+    var rs=await Promise.all(cols.map(function(c){return fs.collection(c).get({source:'server'})}));
+    cols.forEach(function(c,i){out[c]={};rs[i].docs.forEach(function(d){out[c][d.id]=d.data()})});return out},
+  /* Escribe o borra muchos documentos por lotes (data null = borrar). */
+  writeAll:async function(ops){for(var i=0;i<ops.length;i+=400){var b=fs.batch();
+    ops.slice(i,i+400).forEach(function(o){var r=fs.doc(o.path);if(o.data===null)b.delete(r);else b.set(r,o.data)});await b.commit()}},
   collection:function(path){var c=fs.collection(path);return {
     onSnapshot:function(next,err){return c.onSnapshot(function(q){next({docs:q.docs.map(snapDoc)})},function(e){fail(e);if(err)err(e)})}}},
   /* Cambio de equipo en una sola operación: o se hace todo o no se hace nada. */
@@ -445,7 +445,7 @@ function offerText(o,p){var tn=teamName(o.team),m={
   dream:'Sabemos que '+tn+' es tu equipo soñado. Aquí tienes tu oportunidad.',
   merit:'Tu trayectoria ('+lab(ORIGINS,p.origin).toLowerCase()+') nos ha convencido.'};
   var t=TI[o.team];return {why:m[o.why]||m.merit,note:t.note,terms:[['Rol',ROLES[o.role]||ROLES.tit],['Objetivo',TIER_OBJ[t.tier]],['Presión',TIER_PRES[t.tier]]]}}
-function teamsFull(seatsByTeam){var f={},t;for(t=0;t<=9;t++)if((seatsByTeam[t]||[]).length>=2)f[t]=true;return f}
+function teamsFull(seatsByTeam,out){var f={},t;if(out!=null)f[out]=true;for(t=0;t<=9;t++)if((seatsByTeam[t]||[]).length>=2)f[t]=true;return f}
 
 /* ---- clasificación ---- */
 function champStandings(players,races){
@@ -505,13 +505,17 @@ function champNews(c){
   /* duelo */
   var h=c.hot;
   if(h){var A=nm(h.a),B=nm(h.b),ahead=(h.pa.st==='F'&&(h.pb.st!=='F'||h.pa.pos<h.pb.pos))?A:(h.pb.st==='F'?B:A);
-    if(h.coll>0)out.push({k:'duelo',hot:h.heat>=70,title:'Toque entre '+A+' y '+B+' en '+gp,body:A+' y '+B+' se tocaron '+h.coll+' '+plural(h.coll,'vez','veces')+'. '+ahead+' terminó por delante. La rivalidad sube a '+h.heat+'/100.'});
+    if(h.coll>0)out.push({k:'duelo',hot:h.heat>=70,title:'Toque entre '+A+' y '+B+' en '+gp,body:A+' y '+B+' se tocaron '+h.coll+' '+plural(h.coll,'vez','veces')+'. '+ahead+' terminó por delante. Rivalidad: '+h.heat+'/100.'});
     else if(h.ovt>=2)out.push({k:'duelo',hot:h.heat>=70,title:A+' y '+B+' se pelean la posición en '+gp,body:'Se adelantaron '+h.ovt+' veces. '+ahead+' acabó por delante. Rivalidad: '+h.heat+'/100.'});
     else if(h.heat>=45)out.push({k:'duelo',hot:h.heat>=70,title:'Rivalidad al límite: '+A+' contra '+B,body:'Otra carrera pegados el uno al otro. '+ahead+' sale ganando esta vez. Rivalidad: '+h.heat+'/100.'})}
   /* duelos declarados contra pilotos de la parrilla */
   (c.decl||[]).filter(function(d){return String(d.t).indexOf('ai:')===0}).slice(0,1).forEach(function(d){var A=nm(d.a),R=String(d.t).slice(3);
     var t=d.ahead>0?A+' se impone a '+R+' en '+gp:d.ahead<0?R+' acaba por delante de '+A+' en '+gp:A+' y '+R+' no se miden en '+gp;
     out.push({k:'duelo',hot:d.heat>=70,title:t,body:'Marcador de la rivalidad declarada: '+A+' '+d.w+' – '+d.l+' '+R+'. Rivalidad: '+d.heat+'/100.'})});
+  /* cierre de las rivalidades declaradas al acabar la temporada */
+  (c.ends||[]).forEach(function(d){var A=nm(d.a),B=String(d.t).indexOf('ai:')===0?String(d.t).slice(3):nm(d.t),aw=d.w>=d.l,W=aw?A:B,Z=aw?B:A,hi=Math.max(d.w,d.l),lo=Math.min(d.w,d.l);
+    out.push(d.w===d.l?{k:'duelo',hot:true,title:A+' y '+B+' acaban en tablas',body:'Su rivalidad se cierra con la temporada, '+d.w+' a '+d.l+'. Para desempatar tendrán que volver a retarse.'}
+      :{k:'duelo',hot:true,title:W+' gana la rivalidad a '+Z,body:'La temporada termina con '+hi+' a '+lo+' en carreras por delante. La rivalidad queda cerrada; si quieren revancha, tendrán que volver a declararla.'})});
   /* rueda de prensa */
   if(P.length){var sel=[],add=function(p){if(p&&sel.indexOf(p)<0)sel.push(p)};
     P.forEach(function(p){if((p.q||[]).some(function(q){return q.ans!==undefined}))add(p)});
@@ -543,6 +547,13 @@ function champNews(c){
     else if(c.conf[p.uid]<=22){kind='d';item={title:tn+' se plantea cambios en su alineación',body:X+' no convence y el equipo ya mira alternativas. La decisión se tomaría en las próximas carreras.'}}
     else if(c.drought[p.uid]===3){kind='x';item={title:X+' lleva 3 carreras sin puntuar',body:'En el box crece la impaciencia y no faltan quienes piden un cambio de rumbo.'}}
     if(item){var key=p.uid+kind,last=c.mktLast[key];if(last===undefined||c.n-last>=3){mk.push(item);c.mktLast[key]=c.n}}});
+  P.forEach(function(p){if(!p.roleEv)return;var X=nm(p.uid),tn=teamName(p.team),rl=ROLES[p.roleNew].toLowerCase();
+    out.push(p.roleEv==='down'?{k:'mercado',hot:true,title:X+' pierde peso en '+tn,body:'Tres carreras seguidas sin cumplir el objetivo. Pasa a ser '+rl+'.'}
+      :p.roleEv==='up'?{k:'mercado',title:X+' recupera galones en '+tn,body:'Tres carreras seguidas cumpliendo. Vuelve a ser '+rl+'.'}
+      :p.roleEv==='ult'?{k:'mercado',hot:true,title:tn+' da un ultimátum a '+X,body:'Tres carreras seguidas sin cumplir y ya no hay papel menor que ofrecerle. Debe cumplir el objetivo en '+ULT_OK+' de las próximas '+ULT_RUN+' carreras o se quedará sin sitio.'}
+      :p.roleEv==='safe'?{k:'mercado',title:X+' supera el ultimátum en '+tn,body:'Ha cumplido cuando más falta hacía. El equipo retira la amenaza de despido.'}
+      :{k:'mercado',hot:true,title:tn+' despide a '+X,body:'No ha superado el ultimátum. Seguirá al volante hasta que se abra el mercado y entonces tendrá que buscar otro equipo.'})});
+  (c.missed||[]).forEach(function(x){if(x.all)out.push({k:'paddock',hot:true,title:nm(x.uid)+' falta al corralito',body:'No apareció ante la prensa tras el '+x.gp+'. En su equipo lo ven como una falta a sus obligaciones.'})});
   mk.slice(0,2).forEach(function(x){out.push({k:'mercado',title:x.title,body:x.body})});
   /* campeonato */
   var sp=c.sp;
@@ -587,8 +598,396 @@ var QV={
  near:{q:'Has terminado cerca de {R}. ¿Lo ves como un rival directo?',o:[['Es un rival respetable','{R} es un rival respetable y lo tengo en cuenta.',[-1,0,1,0],-4],['Voy a alcanzarlo','Voy a por {R}: la próxima vez lo alcanzo.',[2,0,3,0],5],['No me preocupa','{R} no me preocupa.',[1,0,1,0],0]]},
  lead:{q:'Lideras el campeonato, {gap} puntos por delante de {S}. ¿Te preocupa?',o:[['Es larga: cada punto cuenta','Es una carrera larga. Cada punto cuenta.',[-1,1,1,1],0],['Soy el favorito y lo sé','Soy el favorito y no tengo por qué esconderlo.',[3,0,4,0],0],['Miro solo mi coche','Miro solo mi coche; lo demás no depende de mí.',[0,1,0,1],0]]},
  chase:{q:'Estás a {gap} puntos de {S}, líder del campeonato. ¿Qué planteas?',o:[['Recortar punto a punto','Voy a ir recortando punto a punto.',[1,1,2,1],0],['El título será mío','El título será mío y lo voy a demostrar.',[4,0,4,-1],0],['Aún queda mucho','Aún queda mucho campeonato.',[-1,1,0,0],0]]}};
-function mkQ(k,bank,vars,aboutKey,aboutUid){return {k:k,text:fill(bank.q,vars),aboutKey:aboutKey||null,aboutUid:aboutUid||null,
-  opts:bank.o.map(function(o){return {label:o[0],quote:fill(o[1],vars),e:o[2],rv:o[3]||0}})}}
+/* ---- más preguntas de prensa ----
+   Una por línea: "pregunta|tono respuesta|tono respuesta|tono respuesta".
+   Para añadir, escribe líneas nuevas AL FINAL de su lista; no las reordenes ni borres: las respuestas guardadas apuntan a su posición.
+   Tonos: [tensión, moral, fama, confianza] y efecto en la rivalidad (solo en las preguntas sobre un rival). */
+var TONES={eq:[[-2,4,1,2],0],hu:[[-2,2,0,2],-4],am:[[2,0,3,1],3],pu:[[4,-2,4,-1],10],qu:[[3,-4,1,-3],0],re:[[1,-1,-1,0],0],da:[[-1,1,0,3],0],sh:[[-1,1,3,-1],0],ca:[[-3,1,1,0],-8]};
+var PRESS_MORE={
+ win:[
+  "¿En qué momento supiste que ibas a ganar el {GP}?|am Desde la primera vuelta. Venía a por esto.|hu Hasta que no crucé la meta no me lo creí.|eq Cuando el equipo me confirmó por radio que todo iba según el plan.",
+  "¿Es esta la mejor victoria de tu carrera?|sh La mejor siempre es la que celebras esa noche.|am La mejor está por llegar.|eq Es especial por cómo la ha preparado el equipo.",
+  "¿Qué mensaje mandas a tus rivales después de ganar el {GP}?|pu Que se acostumbren a verme la espalda.|ca Respeto para todos. Hoy nos tocó a nosotros.|am Que vamos a seguir igual en la próxima.",
+  "¿Cuánto mérito es del coche y cuánto tuyo?|eq El coche es del equipo, y el equipo es el mérito.|pu El coche ayuda, pero alguien tiene que conducirlo.|da Los datos dirán. Lo importante es repetirlo.",
+  "¿Cómo has gestionado la presión en las últimas vueltas?|da Repitiendo mis referencias, vuelta a vuelta.|sh Cantando dentro del casco. No preguntéis qué canción.|re Prefiero no dar pistas.",
+  "¿Cambia esta victoria tus objetivos de la temporada?|hu No. Seguimos carrera a carrera.|am Sí. Ahora hay que mirar más arriba.|eq Eso lo hablaremos dentro, con todo el equipo.",
+  "¿Qué fue lo más difícil de la carrera?|da Mantener el ritmo sin castigar los neumáticos.|pu La verdad, hoy no encontré mucha oposición.|hu No cometer un error por exceso de confianza.",
+  "¿Cómo piensas celebrar la victoria?|sh Con la gente del garaje y sin mirar el reloj.|da Poco. Mañana hay que revisar datos.|eq Invitando a cenar a los mecánicos: se lo han ganado.",
+  "¿Le has demostrado algo a alguien hoy?|pu A más de uno que está en esta sala.|hu Solo a mí, que ya es bastante.|re No corro para contestar a nadie.",
+  "¿Es este el nivel que podemos esperar siempre de ti?|am Este es el mínimo que me exijo.|hu Ojalá, pero esto cambia cada fin de semana.|da Si seguimos trabajando así, se puede repetir.",
+  "¿Qué te dijo el equipo por radio al cruzar la meta?|eq Gritos. Muchos gritos. Y gracias, muchas gracias.|sh Nada que se pueda emitir en horario infantil.|re Eso queda entre nosotros.",
+  "¿Hubo algún momento en el que temiste perder la carrera?|hu Más de uno. Siempre puede pasar algo.|am No. Tenía ritmo guardado.|da En las paradas, pero los números cuadraban.",
+  "¿Se puede hablar ya de favoritismo para el título?|am Hablad. Yo no me voy a esconder.|ca Hay mucha gente rápida. Pido calma.|re Hoy hablamos solo de esta carrera.",
+  "¿Qué papel jugó la estrategia en esta victoria?|eq Todo. El muro ha estado perfecto.|da Seguimos el plan que ensayamos el viernes.|pu Con el ritmo que tenía, casi daba igual.",
+  "¿Qué parte de tu pilotaje te ha dado hoy la victoria?|da La constancia. Vueltas iguales, una tras otra.|am Atacar cuando los demás dudaban.|hu Hubo cosas buenas y otras que mejorar, incluso hoy.",
+  "Hay quien dice que hoy tuviste suerte. ¿Qué respondes?|pu Que la busquen ellos, a ver si la encuentran.|hu Algo de suerte siempre hace falta.|sh Si es suerte, que no se acabe nunca.",
+  "¿Qué le dirías a quien empieza y te ha visto ganar hoy?|hu Que se equivoque mucho y aprenda rápido.|am Que no pida permiso para soñar en grande.|sh Que se busque un buen seguro.",
+  "¿Te sorprendió el ritmo que tuviste en el {GP}?|hu Un poco sí, la verdad.|da No. Lo habíamos visto en las simulaciones.|am No. Sabía lo que podía hacer.",
+  "¿Has levantado el pie en algún momento?|pu Sí, y aun así no llegaban.|da Al final, para cuidar la mecánica.|re No voy a contar todo lo que llevaba.",
+  "¿Qué significa esta victoria para el equipo?|eq Todo. Hay muchas horas de trabajo detrás.|am Que podemos aspirar a lo máximo.|hu Un premio, y también una responsabilidad.",
+  "¿Te ves ganando también la próxima carrera?|am Voy a cada carrera para eso.|hu Primero hay que prepararla bien.|pu Que se preocupen los demás de cómo evitarlo.",
+  "¿Has echado de menos más batalla en pista?|sh Mi corazón agradece no haberla tenido.|pu Si quieren batalla, que se acerquen.|ca Los rivales apretaron más de lo que pareció.",
+  "¿A qué rival tuviste más controlado durante la carrera?|da A todos. El muro me informaba en cada vuelta.|ca A varios. Hoy había mucho nivel.|re Me lo guardo.",
+  "¿Con qué palabra resumes tu {GP}?|eq Equipo.|am Hambre.|sh Siesta. La que me voy a echar mañana."],
+ podium:[
+  "¿Te vas del {GP} con alegría o con rabia?|hu Con alegría. Un podio nunca es poco.|am Con rabia. La victoria estaba ahí.|sh Con hambre: aún no he comido.",
+  "¿Dónde se escapó la victoria?|da En pequeños detalles que ya estamos mirando.|qu En el muro. Había otra opción y no la vimos.|hu En ningún sitio: hoy hubo alguien mejor.",
+  "¿Qué valor tiene este podio para el campeonato?|da Mucho. La regularidad da campeonatos.|am Poco si no lo convertimos en victorias.|eq El valor de que todo el equipo está respondiendo.",
+  "¿Pensaste en arriesgar más al final?|am Sí, y la próxima vez lo haré.|da Los números decían que no compensaba.|eq Había que traer el coche a casa para el equipo.",
+  "¿Qué le faltó al coche para ganar?|eq Nada. Me dieron un gran coche.|qu Velocidad. Llevo semanas diciéndolo.|da Un par de décimas que sabemos dónde buscar.",
+  "¿Es el podio tu sitio natural?|am Mi sitio es el escalón de arriba.|hu Hay que ganárselo cada domingo.|pu Es el mínimo. Otros lo celebran como un título.",
+  "¿Cómo fue compartir el podio con tus rivales?|ca Un placer. Hay mucho respeto ahí arriba.|pu Bien, aunque alguno no me miraba.|sh Frío. El champán estaba helado.",
+  "¿Qué te llevas de positivo del {GP}?|eq La reacción de todo el equipo.|da El ritmo en las tandas largas.|am Que ganar está muy cerca.",
+  "¿Firmabas este resultado antes de la salida?|hu Sí, y sin leer la letra pequeña.|am No. Yo no firmo nada que no sea ganar.|re Eso ya no importa.",
+  "¿Te viste con opciones reales de ganar?|am Hasta la última vuelta.|hu Siendo sinceros, no del todo.|da Hubo una ventana, pero duró poco.",
+  "¿Qué le dices a tu ingeniero después de este podio?|eq Que esta copa es suya.|qu Que la próxima vez me escuche antes.|sh Que baje el volumen de la radio.",
+  "¿Te molestó algo de la carrera de hoy?|pu Que algunos defienden como si la pista fuera suya.|ca Nada. Fue una carrera limpia.|re Lo hablaré con quien toca.",
+  "¿Es este podio un punto de inflexión?|am Sí. Ahora empieza lo bueno.|hu Es un paso. Hacen falta muchos más.|da Lo sabremos cuando veamos los próximos resultados.",
+  "¿Dónde vas a poner el trofeo?|eq En la fábrica, donde tiene que estar.|sh En la cocina, al lado del microondas.|am Guardaré sitio al lado para los que vienen.",
+  "¿Cómo llegaste físicamente al final?|da Bien. El trabajo de preparación se nota.|hu Al límite. Tengo que mejorar ahí.|re Bien. Siguiente pregunta.",
+  "¿Hubo comunicación clara con el muro durante la carrera?|eq Perfecta. Sin ellos no hay podio.|qu Menos de la que me habría gustado.|da Sí, y la vamos a repasar entera.",
+  "¿Qué cambiarías si pudieras repetir la carrera?|am Atacaría antes.|da La gestión de los neumáticos a mitad de carrera.|hu Nada. Hoy lo dimos todo.",
+  "¿Sientes que te falta reconocimiento?|pu Sí, pero los resultados acaban hablando.|ca No. La gente me trata muy bien.|eq El reconocimiento debe ser para el equipo.",
+  "¿Qué opinas de quien ha ganado hoy?|ca Que se lo ha merecido. Enhorabuena.|pu Que lo disfrute, porque no va a durar.|da Que tengo que estudiar bien su carrera.",
+  "¿Empieza a pesar no haber ganado hoy?|hu No. Lo raro sería ganar siempre.|am Sí, y ese peso me empuja.|re No voy a entrar en eso.",
+  "¿Hasta dónde puede llegar este equipo?|eq Hasta donde quiera. Tienen un talento enorme.|am Hasta el título. Lo digo en serio.|da Depende de cómo desarrollemos el coche.",
+  "¿Cuál fue tu mejor momento de la carrera?|sh El himno. Me lo sé entero.|am Cuando adelanté y vi pista libre.|eq Ver a los mecánicos en el muro al llegar.",
+  "¿Has corrido hoy con la calculadora?|da Un poco. Los campeonatos se ganan así.|am Nunca. La calculadora se queda en casa.|sh Se me quedó sin pilas en la primera vuelta.",
+  "¿Qué le prometes a la afición después del {GP}?|am Una victoria, y pronto.|hu Trabajo. Los resultados no se prometen.|sh Más espectáculo y menos ruedas de prensa."],
+ points:[
+  "¿Te sabe a poco el resultado del {GP}?|am Sí. Quiero estar mucho más arriba.|hu No. Era lo que había hoy.|da Es una base sobre la que construir.",
+  "¿Era este el máximo posible hoy?|da Los datos dicen que casi.|qu Con este coche, sí. Ese es el problema.|am No. Se me escaparon un par de puestos.",
+  "¿Dónde has ganado más tiempo hoy?|da En las tandas largas. Ahí hemos mejorado.|eq En las paradas. Los mecánicos han volado.|sh En el himno. Lo canté a toda velocidad.",
+  "¿Qué te frenó para luchar más arriba?|qu La velocidad punta. No tenemos.|hu Yo. No estuve fino en algunos momentos.|re Varias cosas que prefiero no contar.",
+  "¿Fue una carrera aburrida desde dentro del coche?|sh Me dio tiempo a planear las vacaciones.|da No. Hay mucho trabajo que no se ve.|am Me aburre no pelear por ganar.",
+  "¿Estás donde querías estar a estas alturas?|am No, pero voy a llegar.|hu Paso a paso. No hay atajos.|eq El equipo está creciendo, y yo con él.",
+  "¿Qué valoras más de la carrera de hoy?|da La constancia de principio a fin.|eq Que no hubo ni un fallo en el garaje.|hu Haber acabado con el coche entero.",
+  "¿Te conformas con resultados así?|am Conformarse es empezar a perder.|ca Los valoro. Hay mucho nivel en esta parrilla.|pu Se conforman otros que están detrás.",
+  "¿Cómo fue el tráfico en el {GP}?|pu Alguno conduce mirando solo el retrovisor.|ca Intenso, pero correcto.|da Nos costó tiempo; hay que evitarlo con estrategia.",
+  "¿Qué nota le pones a tu carrera?|hu Un aprobado. Puedo hacerlo mejor.|sh Un diez en estilo. En lo demás, ya veremos.|re Las notas ponedlas vosotros.",
+  "¿Y al equipo?|eq Un diez. Se dejan la piel.|qu Necesita mejorar, y lo saben.|da Notable. Los detalles marcarán la diferencia.",
+  "¿Se puede dar un salto en la próxima carrera?|am Se puede y se debe.|da Hay mejoras previstas en la puesta a punto.|hu Ojalá. No quiero prometer nada.",
+  "¿Qué pasó en la salida?|da Fue correcta. Seguimos el procedimiento.|am Vi un hueco y fui. No sé hacerlo de otra forma.|hu Se puede mejorar, y lo haré.",
+  "¿Te sentiste con confianza en el coche?|eq Sí. Me han dado un coche en el que creer.|qu A ratos. Es difícil adivinar qué va a hacer.|da Cada vez más, según entiendo la puesta a punto.",
+  "¿Cómo afectó la estrategia a tu resultado?|eq Bien pensada. Sacamos lo que se podía.|qu Paramos en mal momento, y se notó.|re Es algo interno.",
+  "¿Qué le pides a la próxima carrera?|am Pelear por el podio.|sh Menos calor y más adelantamientos.|hu Dar un paso más, aunque sea pequeño.",
+  "¿Notas que los rivales mejoran más rápido?|da Algunos sí. Estamos viendo por qué.|pu No. Hacen más ruido, que es distinto.|eq Nosotros también mejoramos. Confío en mi gente.",
+  "¿Hubo algún adelantamiento del que presumir?|sh Uno precioso. Lástima que nadie lo grabara.|hu Alguno bueno, pero también me pasaron.|pu Preguntad a quien adelanté.",
+  "¿Sales del {GP} con más fuerza o con más dudas?|am Con más fuerza. Esto no ha acabado.|hu Con algunas dudas, que es como se aprende.|eq Con más fuerza, por cómo trabaja el equipo.",
+  "¿Qué harás distinto en el próximo entrenamiento?|da Más vueltas con el coche cargado.|am Salir a por el tiempo desde el minuto uno.|re Eso no se cuenta delante de los rivales.",
+  "¿Es suficiente este ritmo para vuestros objetivos?|da Para los de hoy, sí. Para los de mañana, no.|qu No, y hace falta que alguien reaccione.|eq Sí, si seguimos remando todos juntos.",
+  "¿Has disfrutado hoy?|ca Mucho. Hubo buenas peleas y todas limpias.|sh Desde la curva tres, sí. Antes, menos.|am Disfruto cuando gano.",
+  "¿Qué te dirá tu jefe de equipo por este resultado?|eq Que buen trabajo, y yo le diré lo mismo.|hu Que tengo margen, y tendrá razón.|sh Que llego tarde a la reunión.",
+  "¿Crees que se habla poco de carreras como la tuya?|pu Se habla demasiado de otros que hacen menos.|ca No me preocupa. Cada uno recibe lo que se gana.|re No leo lo que se escribe."],
+ out:[
+  "¿Cómo explicas el resultado del {GP}?|da Faltó ritmo y vamos a averiguar por qué.|qu Preguntad al equipo qué coche me han dado.|hu No estuve a mi nivel. Es así de simple.",
+  "¿Te preocupa lo que has visto hoy?|da Me ocupa. Hay que mirar los datos con calma.|am No. Sé que voy a volver más fuerte.|re No quiero dramatizar aquí.",
+  "¿Qué le dices a la afición tras una carrera así?|hu Que lo siento y que vamos a trabajar.|sh Que gracias por no cambiar de canal.|am Que no dejen de creer: esto va a cambiar.",
+  "¿Fue un problema de ritmo o de estrategia?|da De ritmo. La estrategia no podía hacer milagros.|qu De las dos cosas. Hoy no acertamos en nada.|eq De todos. Aquí ganamos y perdemos juntos.",
+  "¿En qué momento se torció la carrera?|hu En un error mío. No busco más culpables.|da Al montar el segundo juego de neumáticos.|sh Cuando sonó el despertador.",
+  "¿Sientes que el equipo confía en ti?|eq Sí, y yo en ellos. En los días malos se ve.|re Preguntádselo a ellos.|am Voy a darles motivos para que confíen más.",
+  "¿Tienes excusas para lo de hoy?|hu Ninguna. Hay que hacerlo mejor.|pu Tengo varias, y algunas tienen nombre.|sh Tengo una lista, pero no la he traído.",
+  "¿Qué vas a cambiar para la próxima?|da La preparación. Más simulador y más datos.|am La actitud. Voy a salir a morder.|hu Voy a escuchar más a mis ingenieros.",
+  "¿Te afectó la presión en el {GP}?|hu Un poco. Tengo que aprender a manejarla.|am No. La presión me gusta.|re No me afecta lo que se dice fuera.",
+  "¿Cómo están los ánimos en el garaje?|eq Tocados, pero unidos. Es un gran grupo.|qu Regular. Hay cosas que tienen que cambiar.|sh Con café se arregla casi todo.",
+  "¿Has hablado ya con tu ingeniero?|da Sí. Ya tenemos una lista de cosas que revisar.|eq Sí, y nos hemos dado ánimos mutuamente.|re Lo que hablamos se queda dentro.",
+  "¿Te sorprende haber estado tan atrás?|hu No del todo. Ya lo vimos venir en los libres.|am Sí, porque no es mi sitio.|qu No. Llevo tiempo avisando.",
+  "¿Hubo algún rival que te complicara la carrera?|pu Uno que cree que la pista tiene un solo carril.|ca Todos, pero en buena lid.|re No voy a señalar a nadie.",
+  "¿Qué aprendiste hoy?|hu Que hay que preparar mejor las carreras.|da Cómo se comportan los neumáticos fuera de su ventana.|sh Que la zona media tiene mucho ambiente.",
+  "¿Es momento de pedir cambios en el equipo?|eq No. Es momento de estar juntos.|qu Sí. Así no se puede seguir.|da Es momento de analizar, no de pedir.",
+  "¿Cuánto tiempo necesitas para olvidar un día así?|am Lo que tarde en llegar la próxima salida.|hu No quiero olvidarlo. Quiero aprender.|sh Una pizza y media película.",
+  "¿Corres peligro de perder la confianza?|am No. Sé perfectamente lo que valgo.|hu Hay días que dudas, y es humano.|eq Tengo a mi lado a gente que no me deja.",
+  "Algunos críticos dicen que no estás al nivel. ¿Qué contestas?|pu Que se suban ellos al coche.|hu Que hoy tienen razón. Mañana ya veremos.|am Que guarden el recorte, porque se lo recordaré.",
+  "¿Qué salvarías de la carrera de hoy?|da Los datos. Nos van a servir mucho.|eq El trabajo en las paradas, impecable.|sh El aparcamiento: a la primera.",
+  "¿Te habría ayudado otra estrategia?|qu Sí. La pedí por radio y no me hicieron caso.|da Lo simularemos, pero no lo creo.|eq Decidimos juntos y la responsabilidad es de todos.",
+  "¿Qué te molesta más: el resultado o la sensación?|da La sensación. El resultado es la consecuencia.|am El resultado. He venido a ganar.|re Las preguntas, a veces.",
+  "¿Has pensado en levantar el pie esta temporada?|am Jamás. No sé hacer eso.|ca No. Me gusta demasiado competir con esta gente.|hu No, aunque hoy ha dolido.",
+  "¿Puede el coche dar más de lo que has mostrado?|hu Sí, y es mi trabajo sacarlo.|qu Lo dudo mucho.|da Sí. Hay margen en la puesta a punto.",
+  "Descríbenos tu {GP} en pocas palabras.|sh Largo, muy largo.|am La calma antes de mi próxima victoria.|re Para olvidar."],
+ dnf:[
+  "¿Cómo se digiere irse del {GP} sin resultado?|hu Mal, pero forma parte de esto.|eq Con el equipo al lado se lleva mejor.|sh Con antiácido.",
+  "¿Se podía haber evitado?|da Lo sabremos cuando revisemos los datos.|hu Sí, y me lo apunto.|qu Sí, si alguien hubiera hecho su trabajo.",
+  "¿Qué fue lo primero que pensaste?|eq En los mecánicos y las horas que han echado.|am En la próxima carrera.|sh En que había dejado la calefacción puesta.",
+  "¿Hay culpables?|pu Sí, y sabe perfectamente quién es.|ca No. No quiero señalar a nadie.|hu Si hay que buscar uno, empezad por mí.",
+  "¿Cuánto daño hace esto a tu campeonato?|da Hace daño, pero quedan puntos por repartir.|am Ninguno que no pueda remontar.|re No hago cuentas hoy.",
+  "¿Has hablado con dirección de carrera?|re No tengo nada que comentar.|pu Sí, y espero que esta vez miren las imágenes.|ca Sí, y todo quedó claro.",
+  "¿Cómo ha reaccionado el equipo?|eq Con un abrazo. Eso lo dice todo.|qu Con silencio, y no me ha gustado.|da Con trabajo. Ya están revisando el coche.",
+  "¿Te sentiste con opciones antes de quedarte fuera?|am Sí, y muchas. Por eso duele.|hu Había que pelearlo. No estaba hecho.|da El ritmo era bueno, y eso me lo quedo.",
+  "¿Temes que se repita?|da Vamos a trabajar para que no ocurra.|qu Mientras no cambien algunas cosas, sí.|am No tengo miedo. Nunca lo he tenido.",
+  "¿Llevabas el coche al límite?|am Siempre. No sé ir de otra manera.|hu Quizá un poco más allá del límite.|da Estaba dentro de lo previsto.",
+  "¿Qué hiciste el resto de la carrera?|eq Verla con el equipo y apoyar desde el muro.|sh Merendar. Muy buena merienda, por cierto.|da Mirar los datos con mis ingenieros.",
+  "¿Qué te dijeron por radio?|eq Que tranquilidad y que la próxima será mejor.|re Prefiero no repetirlo.|sh «¿Sigues ahí?». Y seguía.",
+  "¿Necesitas cambiar algo en tu forma de correr?|hu Puede ser. Voy a revisarlo con honestidad.|am No. Esta forma me trajo hasta aquí.|pu Que cambien los que no miran los espejos.",
+  "¿Has dormido alguna vez bien después de un día así?|sh Como un bebé: despertándome cada dos horas.|hu No, y hoy tampoco lo haré.|am Dormiré cuando gane.",
+  "¿Confías en la fiabilidad del coche?|eq Totalmente. Esta gente sabe lo que hace.|qu Cada vez menos.|da Los datos mandan, y hay que verlos.",
+  "¿Qué les dirías a los mecánicos ahora mismo?|eq Que nadie trabaja como ellos. Gracias.|hu Que siento no haber traído el coche a casa.|qu Que esto no puede volver a pasar.",
+  "¿Es la mala suerte tu mayor rival?|sh Si lo es, voy a pedir una orden de alejamiento.|ca No creo en eso. Son carreras.|pu Mi mayor rival es la torpeza de otros.",
+  "¿Cómo se recupera la motivación?|am No se ha ido. Está más alta que nunca.|eq Mirando a la gente que trabaja conmigo.|hu Dándome un par de días.",
+  "¿Se te hizo largo el camino de vuelta al garaje?|hu Larguísimo.|sh Aproveché para saludar a la grada.|re No me fijé.",
+  "¿Tendrá consecuencias dentro del equipo?|eq No. Aquí nadie apunta con el dedo.|qu Debería tenerlas.|re Eso lo decide el equipo, no yo.",
+  "¿Qué te preocupa más, los puntos o la imagen?|da Los puntos. Son los que cuentan.|sh La imagen: salí con el pelo fatal.|am Ninguna de las dos. Pienso en ganar.",
+  "¿Fue un exceso de ambición?|am La ambición nunca sobra.|hu Tal vez. Lo tengo que pensar.|ca Fue una carrera difícil para todos.",
+  "¿Volverías a tomar las mismas decisiones?|am Todas. Sin dudarlo.|hu Alguna no. De eso se aprende.|da Con la información que tenía, sí.",
+  "¿Qué podemos esperar de ti en la próxima carrera?|am Una respuesta. De las que se recuerdan.|hu Que termine, para empezar.|eq Que salga a devolverle esto al equipo."],
+ over:[
+  "¿Cuál es el secreto de {team}?|eq La gente. No hay más secreto.|da Muchas horas de análisis entre carreras.|re Si os lo digo, deja de ser un secreto.",
+  "¿Es {team} la revelación de la temporada?|am Somos más que una revelación.|hu Es pronto. Hay que confirmarlo.|pu Lo es para quien no quiso mirar antes.",
+  "¿Temes que el buen momento de {team} se acabe?|eq No, viendo cómo trabaja esta gente.|da Hay que seguir desarrollando para que no pase.|sh Lo tengo atado con doble nudo.",
+  "¿Merece {team} más atención de la que recibe?|pu Sí. Algunos solo miran a los de siempre.|ca Se la irá ganando en la pista.|eq Merecen todos los elogios del mundo.",
+  "¿Qué ha cambiado en {team} para rendir así?|da Entendemos mucho mejor el coche.|eq La unión del grupo. Se nota al entrar.|am Que ya nadie se conforma.",
+  "¿Puede {team} pelear con los grandes?|am Ya lo estamos haciendo.|hu Puntualmente. Queda mucho camino.|pu Que se lo pregunten a ellos, que ya miran atrás.",
+  "¿Cuánto influyes tú en la mejora de {team}?|eq Lo justo. Esto lo hace todo el equipo.|am Mucho. He venido a eso.|hu Intento ayudar, nada más.",
+  "¿Te ves muchos años en {team}?|eq Aquí me siento en casa.|re No es momento de hablar de contratos.|am Mientras haya ambición, sí.",
+  "¿Os habéis fijado objetivos nuevos?|am Sí, y son más altos.|hu No. Los mismos y con los pies en el suelo.|re Sí, pero no los voy a decir aquí.",
+  "¿Qué dirías a quienes no creían en {team}?|pu Que sigan sin creer. Nos va muy bien así.|ca Nada. Cada uno opina lo que quiere.|eq Que vengan a la fábrica y lo entenderán.",
+  "¿El coche de {team} es ya de los mejores?|da En algunas pistas, sí. En otras no.|eq Para mí es el mejor, porque sé quién lo hace.|qu Aún le falta. No nos engañemos.",
+  "¿Cómo se celebra un momento así en {team}?|sh Con tarta. Mucha tarta.|da Con otra reunión de análisis.|eq Juntos, como todo lo demás.",
+  "¿Sube la presión cuando las cosas van bien?|hu Sí. La gente espera más de ti.|am Bendita presión.|ca Lo vivimos con tranquilidad.",
+  "¿Es sostenible este nivel toda la temporada?|da Si llegan las mejoras previstas, sí.|am Sostenible y superable.|hu No lo sé. Ojalá.",
+  "¿Quién es la persona clave en {team}?|eq Quien monta la última tuerca a las tres de la mañana.|sh Quien prepara el café.|da Mi ingeniero. Me entiende a la primera.",
+  "¿Hay margen para mejorar en {team}?|da Siempre. Tenemos una lista larga.|am Muchísimo. Esto acaba de empezar.|qu Sí, y me gustaría que fuera más rápido.",
+  "¿Crees que otros equipos os están copiando?|sh Que copien también las ojeras.|pu Pueden intentarlo.|re No lo he mirado.",
+  "¿Os habéis ganado el respeto del paddock?|ca Siempre nos han tratado bien.|pu Nos lo hemos ganado a la fuerza.|eq El equipo lo merecía desde hace mucho.",
+  "¿Qué pasará cuando llegue una mala racha?|eq Que estaremos igual de unidos.|hu Que habrá que aceptarla y trabajar.|am No pienso en eso. Pienso en seguir subiendo.",
+  "¿Pedirás algo a cambio de estos resultados?|hu No. Es mi trabajo.|am Un coche para ganar. Solo eso.|sh Una plaza de aparcamiento con sombra.",
+  "¿Cómo describirías el ambiente en {team}?|eq El mejor que he vivido.|da Profesional. Cada uno sabe lo que hace.|sh Ruidoso. Pero es que hay motores.",
+  "¿Se están cumpliendo las promesas que te hizo {team}?|eq Todas, y alguna más.|re Eso queda entre el equipo y yo.|da En los plazos previstos.",
+  "¿Puede {team} sorprender también en constructores?|am No sería una sorpresa.|da Si puntuamos los dos coches, sí.|hu Vamos a dejar que hable la pista.",
+  "¿Qué significa para ti llevar los colores de {team}?|eq Orgullo. Lo digo de verdad.|am Una responsabilidad: hay que ganar con ellos.|sh Que toda mi ropa combina."],
+ under:[
+  "¿Has perdido la paciencia con {team}?|eq No. Creo en esta gente.|qu Se está acabando.|re Eso lo hablo dentro.",
+  "¿Qué necesita {team} con más urgencia?|da Entender por qué no funciona lo que probamos.|qu Un coche nuevo, directamente.|eq Calma y apoyo. Están trabajando mucho.",
+  "¿Te prometieron otra cosa al firmar con {team}?|qu Sí, y estoy esperando.|hu Nadie puede prometer resultados.|re No voy a hablar de mi contrato.",
+  "¿Estáis unidos en {team} en este momento?|eq Más que nunca.|qu Cada uno rema hacia un lado.|da Estamos centrados en el trabajo, que es lo que toca.",
+  "¿Cuánto de lo que pasa es responsabilidad tuya?|hu Una parte importante, y la asumo.|pu Yo saco más de lo que hay.|da Estamos analizando cada parte, incluida la mía.",
+  "¿Ves reacción en {team}?|eq Sí. Se quedan hasta la madrugada.|qu Todavía no.|da Hay mejoras en camino. Habrá que medirlas.",
+  "¿Es el momento más difícil desde que estás en {team}?|hu Sí, y no pasa nada por decirlo.|am Quizá, pero de aquí se sale atacando.|sh Peor fue el día que se acabó el café.",
+  "¿Qué le has dicho al jefe de equipo?|eq Que cuenta conmigo.|qu Que esto no puede seguir así.|re Eso ya lo sabe quien lo tiene que saber.",
+  "¿Merece {team} las críticas?|eq No. Nadie ve el trabajo que hay detrás.|hu Algunas sí. Hay que escucharlas.|qu Sí, y yo sería más duro.",
+  "¿Se equivocó {team} con el diseño del coche?|da Es pronto para concluirlo. Faltan datos.|qu Es evidente que sí.|eq Acertar es difícil. Lo corregiremos juntos.",
+  "¿Cómo se motiva a un garaje que no gana?|eq Llegando antes que nadie y yéndote después.|am Recordándoles que hemos venido a ganar.|sh Con bollería.",
+  "¿Puede salvarse la temporada de {team}?|am Sin ninguna duda.|da Hay plazos para reaccionar. Los conocemos.|hu Va a costar, pero lo vamos a intentar.",
+  "¿Te arrepientes de haber fichado por {team}?|eq Ni un solo segundo.|re No voy a contestar a eso.|qu Hay días en los que lo pienso.",
+  "¿El problema es de dinero, de ideas o de personas?|eq De personas, seguro que no.|da De entender bien los datos que tenemos.|qu De ideas. Damos vueltas en círculo.",
+  "¿Qué harías tú si dirigieras {team}?|sh Subir el sueldo a los pilotos.|da Parar, medir y decidir con números.|qu Tomar las decisiones que nadie quiere tomar.",
+  "¿Te afecta anímicamente el momento del equipo?|hu Sí. Esto me importa.|am Me enfada, y corro mejor con enfado.|ca Lo llevo con calma.",
+  "¿Hay tiempo para darle la vuelta?|am De sobra.|da Sí, si las próximas piezas funcionan.|qu Se nos está escapando.",
+  "¿Tiene {team} mejor equipo humano que coche?|eq Tiene un equipo humano enorme.|qu Con el coche que hay, no es difícil.|ca Las dos cosas necesitan tiempo.",
+  "¿Has pedido mejoras concretas?|da Sí, con datos y por escrito.|qu Muchas veces.|re Sí, pero no las voy a detallar.",
+  "¿Es {team} un proyecto de futuro?|eq Sí, y quiero verlo crecer.|am Yo quiero presente, no solo futuro.|hu Hay que tener paciencia para verlo.",
+  "¿Los rivales os están adelantando en desarrollo?|da En algunas zonas del coche, sí.|qu Nos han pasado y ni nos hemos enterado.|pu Ya veremos quién ríe al final.",
+  "¿Qué le pides a la afición de {team}?|eq Que siga a nuestro lado. Se nota.|hu Que nos perdone los días malos.|am Que se prepare, porque vamos a volver.",
+  "¿Os falta suerte o velocidad?|da Velocidad. La suerte no sale en la telemetría.|sh Las dos, y también un buen desayuno.|qu Velocidad, sin discusión.",
+  "¿Tu próximo paso depende de lo que haga {team}?|re No voy a hablar de mi futuro.|eq Mi próximo paso es ayudarles a salir de esta.|qu Claro. Yo también tengo ambiciones."],
+ mateL:[
+  "{mate} terminó por delante. ¿Te duele?|hu Claro. Es la primera comparación que se hace.|ca No. Me alegra por el equipo.|am Me duele y me va a durar poco.",
+  "¿Tiene {mate} algo que tú no tengas?|da Mejor ritmo en algunas curvas. Lo estoy estudiando.|pu Un poco más de suerte, por ahora.|hu Hoy, más acierto.",
+  "¿Tenéis los dos el mismo material?|eq Sí. En eso el equipo es ejemplar.|qu Eso me gustaría saber a mí.|re Preguntad al equipo.",
+  "¿Has felicitado a {mate}?|ca Sí, y de corazón.|re Todavía no nos hemos cruzado.|sh Sí, y le he pedido los apuntes.",
+  "¿Empieza {mate} a marcar territorio en el garaje?|pu Que lo intente.|eq Aquí no hay territorios. Somos un equipo.|hu Con resultados así, es normal.",
+  "¿Vas a mirar los datos de {mate}?|da Ya los tengo abiertos en el ordenador.|am Que mire los míos en la próxima.|hu Sí. Hay que aprender de quien lo hace mejor.",
+  "¿Hubo órdenes de equipo en el {GP}?|re Sin comentarios.|eq No. Corrimos con libertad.|qu Digamos que algunas decisiones me sorprendieron.",
+  "¿Te preocupa perder el duelo interno?|am No lo voy a perder.|hu Un poco sí. Es lo que más se mira.|ca Me preocupa más que sumemos los dos.",
+  "¿Cómo es tu relación con {mate}?|ca Muy buena. Nos ayudamos.|re Profesional.|pu Cada uno en su lado del garaje.",
+  "¿Dónde te sacó ventaja {mate}?|da En la gestión de los neumáticos.|hu En casi todo. Fue mejor.|sh En la cola del catering, sobre todo.",
+  "¿Ha recibido {mate} mejor estrategia que tú?|qu Eso me ha parecido.|eq No. El equipo nos trata igual.|da Fueron distintas. Habrá que compararlas.",
+  "¿Qué necesitas para superar a {mate}?|am Una carrera. La próxima.|da Encontrar tres décimas. Sé dónde están.|hu Trabajar más y mejor.",
+  "¿Te motiva tener al lado a alguien como {mate}?|ca Mucho. Me obliga a mejorar.|am Me motiva ganarle.|re Yo me motivo solo con correr.",
+  "¿Crees que el equipo apuesta por {mate}?|qu Hay gestos que lo sugieren.|eq El equipo apuesta por los dos.|re Eso preguntádselo a ellos.",
+  "¿Le habrías cedido la posición a {mate}?|eq Si es bueno para el equipo, sí.|pu No. Que me la quite en pista.|sh Con un formulario firmado, quizá.",
+  "¿Es este el resultado que más te fastidia?|am Sí. Quiero mandar en mi garaje.|ca No. Hay días buenos y días malos.|hu Me fastidia no haber estado a la altura.",
+  "¿Has discutido con {mate} alguna vez?|sh Por el aire acondicionado, a diario.|re Eso queda dentro.|ca No. Hablamos mucho y bien.",
+  "¿Se ha roto algo entre {mate} y tú?|ca Nada en absoluto.|pu Se rompió hace tiempo.|re No voy a alimentar eso.",
+  "¿Qué te ha sorprendido de {mate}?|da Su constancia. Apenas pierde tiempo.|hu La rapidez con la que se ha adaptado.|pu Lo bien que vende sus carreras.",
+  "¿Compartirás tu puesta a punto con {mate}?|eq Por supuesto. Aquí todo se comparte.|pu Hoy no parece que la necesite.|da Sí. Comparar es la forma de mejorar.",
+  "¿Te sientes segundo piloto?|am Jamás.|eq Aquí no hay primero ni segundo.|qu A veces me hacen sentir así.",
+  "¿Cómo piensas responder a {mate}?|am En la pista y muy pronto.|da Con trabajo y sin ruido.|sh Con una serenata.",
+  "¿Fue decisiva la clasificación en vuestro duelo?|da En parte. Es algo que tengo que mejorar.|hu No. Simplemente tuvo más ritmo.|am Fue un detalle. La próxima salgo delante.",
+  "¿Puede {mate} ser tu gran rival este año?|am Lo es, y me encanta.|ca Mi rival no lleva mis colores.|re Tengo muchos rivales."],
+ mateW:[
+  "¿Le has enviado un mensaje a {mate} con este resultado?|am Sí: que aquí mando yo.|ca No. Solo hice mi carrera.|sh Sí, pero me dejó en visto.",
+  "¿Eres ya la referencia dentro del equipo?|am Es lo que busco.|eq La referencia es el equipo.|hu Una carrera no decide eso.",
+  "¿Qué hiciste mejor que {mate} hoy?|da Cuidar los neumáticos al principio.|hu Tuve la carrera un poco más de cara.|pu Conducir.",
+  "¿Merece {mate} más apoyo del equipo?|ca Sí, y lo tiene. También el mío.|re No es asunto mío.|eq Los dos tenemos todo el apoyo.",
+  "¿Has hablado con {mate} tras la carrera?|ca Sí. Nos hemos dado un abrazo.|re Cada uno tiene sus reuniones.|sh Sí. Le tocaba pagar la cena.",
+  "¿Te sientes superior a {mate}?|pu Mirad la clasificación.|hu No. Hoy salió bien, nada más.|ca Le tengo mucho respeto.",
+  "¿Ganar a {mate} vale más que ganar a otros?|am Sí. Es quien tiene el mismo coche.|eq No. Prefiero que puntuemos los dos.|da Vale como medida: compara lo mismo con lo mismo.",
+  "¿Pedirías trato preferente sobre {mate}?|eq No. Quiero igualdad.|am Si los resultados lo dicen, ¿por qué no?|re Eso no se pide en una rueda de prensa.",
+  "¿Hay miedo a un choque entre {mate} y tú?|ca Ninguno. Sabemos lo que hay en juego.|pu Que tenga cuidado y no pasará nada.|eq El equipo siempre va primero.",
+  "¿Le contarás a {mate} tus secretos?|eq Sí. Si mejora, mejoramos todos.|sh Solo los falsos.|re No.",
+  "¿Cómo crees que está {mate} después de hoy?|ca Bien. Es fuerte y va a volver.|pu Con preocupación, supongo.|re Preguntádselo.",
+  "¿Es más fácil trabajar cuando ganas el duelo interno?|hu Sí, pero no quiero acostumbrarme.|da El trabajo es el mismo: datos y más datos.|sh El café sabe mejor, eso seguro.",
+  "¿Se ha decidido hoy el duelo con {mate}?|hu Ni mucho menos.|am Ha empezado a decidirse.|ca No es una guerra. Es una temporada.",
+  "¿Qué admiras de {mate}?|ca Su forma de competir. Es de lo mejor que hay.|da Lo bien que explica lo que hace el coche.|pu Que siga intentándolo.",
+  "¿El equipo debe apostar por ti?|am Los resultados hablan por mí.|eq Debe apostar por los dos.|hu Eso se gana cada fin de semana.",
+  "¿Dejarías pasar a {mate} si te lo pidieran?|eq Sí. Las órdenes se cumplen.|pu Me fallaría la radio.|re No voy a hablar de supuestos.",
+  "¿Fue una pelea limpia con {mate}?|ca Limpísima.|pu Por mi parte, sí.|da Sí. Cada uno siguió su estrategia.",
+  "¿Notas más atención del equipo desde que rindes así?|eq Me han apoyado desde el primer día.|am Sí, y es lógico.|qu Ya era hora.",
+  "¿Qué consejo le darías a {mate}?|sh Que salga antes de casa.|hu Ninguno. Yo también tengo que aprender.|pu Que mire bien mis datos.",
+  "¿Os habéis repartido los papeles en el garaje?|eq Sí: los dos trabajamos para el equipo.|am Se los reparte la pista.|re No es un tema público.",
+  "¿Esperabas más de {mate} hoy?|ca No juzgo a nadie. Todos tenemos días así.|pu Esperaba verlo en los espejos, al menos.|da Su ritmo era bueno. Fueron los detalles.",
+  "¿Qué diferencia vuestros estilos?|da La frenada. Se ve muy claro en los datos.|am Que yo no espero.|sh El peinado, principalmente.",
+  "¿Temes la reacción de {mate} en la próxima?|am No. La espero con ganas.|hu Sé que va a apretar. Tengo que prepararme.|ca Será bueno para el equipo.",
+  "¿Ayuda al equipo un duelo tan intenso?|eq Mucho. Nos hace mejores a todos.|da Sí. Tenemos el doble de información.|am Ayuda si gano yo."],
+ neutral:[
+  "¿Qué objetivo tiene {team} esta temporada?|am Subir. Siempre subir.|hu Ser constantes y no fallar.|re Está claro dentro. Con eso basta.",
+  "¿Cómo ves a {team} después del {GP}?|eq Con ganas y muy unido.|da Con trabajo pendiente y las ideas claras.|qu Con menos ritmo del que necesitamos.",
+  "¿Se habla de mejoras en {team}?|da Sí. Hay un plan y vamos cumpliéndolo.|re No puedo decir nada.|qu Se habla mucho. Falta verlas.",
+  "¿Te sientes parte importante de {team}?|eq Sí. Me lo hacen sentir cada día.|am Quiero ser la pieza principal.|hu Soy una pieza más.",
+  "¿Qué tal es trabajar en {team}?|eq Un lujo. Hay gente muy buena.|da Exigente y ordenado, como me gusta.|sh La máquina de bebidas funciona. Con eso me basta.",
+  "¿Qué le falta a {team} para dar el salto?|da Consistencia entre una pista y otra.|qu Decidirse de una vez.|am Creérselo.",
+  "¿Es {team} mejor de lo que dicen los resultados?|eq Mucho mejor. Se verá.|hu Los resultados suelen decir la verdad.|pu Es mejor de lo que decís vosotros.",
+  "¿Cómo es el día después de una carrera en {team}?|da Datos, vídeo y más datos.|sh Silencioso hasta el segundo café.|eq Todos juntos, repasando lo bueno y lo malo.",
+  "¿Qué le pides a {team} para la próxima carrera?|eq Que siga igual. Yo haré mi parte.|qu Un coche más rápido.|am Que arriesguemos con la estrategia.",
+  "¿Hay buena comunicación en {team}?|eq Excelente. Nos lo decimos todo.|qu Se puede mejorar bastante.|re Es un asunto interno.",
+  "¿Te han dado un mensaje claro desde {team}?|da Sí: trabajar con método.|hu Que siga aprendiendo.|re Sí, y se queda conmigo.",
+  "¿Cuál es la mayor virtud de {team}?|eq No se rinden nunca.|da El orden con el que trabajan.|am El hambre que tienen.",
+  "¿Y el mayor defecto?|qu La lentitud para reaccionar.|sh La música del garaje.|hu No soy quién para decirlo.",
+  "¿Marcará la diferencia el dinero esta temporada?|da Ayuda, pero las ideas pesan más.|pu Algunos llevan años gastando sin ganar.|eq La diferencia la marca la gente.",
+  "¿Os habéis reunido antes del {GP} para fijar metas?|da Sí, con objetivos muy concretos.|re Lo que hablamos no sale de ahí.|eq Sí, y todos opinamos.",
+  "¿Cambiarías algo de {team}?|eq Nada. Estoy donde quiero.|qu Unas cuantas cosas.|sh El color de los calcetines.",
+  "¿Qué te ha enseñado {team}?|hu Paciencia, sobre todo.|da A mirar los datos antes de hablar.|am Que se puede soñar más alto.",
+  "¿Es {team} un equipo para ganar?|am Si no lo creyera, no estaría aquí.|hu Aún no, pero va en camino.|re El tiempo lo dirá.",
+  "¿Cómo encajan las derrotas en {team}?|eq Juntos. Nadie se esconde.|da Buscando el porqué.|sh Mal, pero con educación.",
+  "¿Qué opinas de la estrategia de {team} este año?|eq Han acertado mucho más de lo que se dice.|qu Demasiado conservadora.|da Está basada en datos, y eso me da confianza.",
+  "¿Hay ambición en {team}?|am Toda la del mundo.|qu Me gustaría ver más.|hu Hay realismo, que también hace falta.",
+  "¿Quién manda en el garaje de {team}?|sh Quien tiene las llaves del camión.|eq Mandamos todos un poco.|re Está muy claro para nosotros.",
+  "¿Te imaginas ganando un título con {team}?|am Lo imagino cada noche.|hu Vamos primero a por la próxima carrera.|eq Sería lo más bonito, por ellos.",
+  "¿Qué mensaje quieres enviar a la gente de {team}?|eq Gracias por no parar.|am Que lo mejor está por llegar.|hu Que voy a dar todo lo que tengo."],
+ coll:[
+  "¿Has hablado con {R} después del toque?|ca Sí, y está todo aclarado.|re No, y no lo voy a hacer aquí.|pu No. Quien debe pedir perdón no soy yo.",
+  "¿Fue un lance de carrera o algo más?|ca Un lance de carrera.|pu Algo más. No es la primera vez.|da Hay que ver las imágenes con calma.",
+  "¿Debe haber sanción para {R}?|pu Sí, y ejemplar.|ca No. Dejad que compitamos.|re Eso lo deciden los comisarios.",
+  "¿Dejaste espacio suficiente a {R}?|hu Quizá podría haber dejado más.|pu De sobra. Lo que no hay es espejos.|da El coche estaba dentro de la pista. Está en los datos.",
+  "¿Cambiará tu forma de pelear con {R}?|am No. Iré igual de fuerte.|ca Los dos tendremos más cuidado.|pu Sí. Ahora ya sé con quién me la juego.",
+  "¿Te arrepientes de la maniobra?|hu Un poco. Se me fue la frenada.|am No. Si hay hueco, voy.|re No voy a dar explicaciones.",
+  "¿Te pidió disculpas {R}?|ca No hacía falta. Lo entiendo.|pu Sigo esperando.|sh Me mandó un pulgar. No sé si cuenta.",
+  "¿Qué pasó exactamente con {R} en el {GP}?|da Llegamos a la misma curva con la misma idea.|pu Que alguien se olvidó de frenar.|sh Que nos cogimos demasiado cariño.",
+  "¿Puede esto acabar con el respeto entre vosotros?|ca No. El respeto está por encima.|pu Queda poco que acabar.|hu Espero que no. Yo pondré de mi parte.",
+  "¿Se pasó {R} de agresividad?|pu Pasarse es quedarse corto.|ca Igual que yo. Así son las carreras.|re Cada uno que saque su conclusión.",
+  "¿Perdiste mucho por el contacto?|da Algo de tiempo y carga aerodinámica.|qu Bastante, y el equipo no supo reaccionar.|hu No lo sé. No quiero usarlo de excusa.",
+  "¿Qué le dirás a {R} en el próximo briefing?|ca Buenos días, como siempre.|pu Que la próxima no voy a apartarme.|sh Que le presto mis retrovisores.",
+  "¿Se buscó {R} este toque?|pu Llevaba tiempo buscándolo.|ca No. Nadie busca eso.|re Preguntádselo.",
+  "¿Tu equipo va a reclamar?|eq Lo que decida el equipo me parecerá bien.|re No lo sé.|pu Deberían.",
+  "¿Lo ves como un aviso?|am El aviso lo voy a dar yo en la próxima.|ca No. Fue mala suerte para los dos.|pu Si era un aviso, no me asusta.",
+  "¿Cómo se evita que vuelva a pasar con {R}?|ca Hablando. Es lo más sencillo.|da Respetando los espacios que marca el reglamento.|pu Que aprenda a perder posiciones.",
+  "¿Ha visto ya tu equipo la repetición?|da Sí, y la analizaremos desde todos los ángulos.|eq Sí, y me apoyan.|re No voy a adelantar nada.",
+  "¿Quién tenía preferencia en esa curva?|pu Yo, y lo sabe toda la grada.|hu Es discutible. Puedo entender las dos versiones.|sh En la rotonda de mi barrio, yo.",
+  "¿Compite {R} con limpieza?|ca Sí. Lo de hoy no cambia nada.|pu Hoy no lo ha parecido.|re No voy a etiquetar a nadie.",
+  "¿Vas a guardar esto para más adelante?|pu Tengo muy buena memoria.|ca No. Ya está olvidado.|am Lo voy a usar como gasolina.",
+  "¿Hubo tensión en el garaje tras el toque?|eq Mucho apoyo, sobre todo.|da Ninguna. Nos pusimos a trabajar.|qu Alguna. No todos lo vimos igual.",
+  "¿Puede tener consecuencias en el campeonato?|da Cada punto cuenta. Puede ser.|am Las consecuencias las marcará mi respuesta.|hu Espero que no, para ninguno de los dos.",
+  "¿Aceptarías un café con {R} para arreglarlo?|ca Claro. E invito yo.|sh Si es descafeinado, que bastante nervio hay.|pu Prefiero arreglarlo en la pista.",
+  "¿Qué has sentido al notar el golpe?|hu Rabia y luego preocupación por los dos.|am Ganas de devolver la posición en pista.|re Nada que quiera contar."],
+ hot:[
+  "¿Es {R} tu mayor rival ahora mismo?|ca Sí, y es un honor.|am Lo es, y voy a ganar.|pu Eso le gustaría.",
+  "¿Es personal lo tuyo con {R}?|ca No. Es solo competición.|pu Digamos que no nos felicitamos la Navidad.|re No voy a contestar.",
+  "¿Qué te saca de quicio de {R}?|pu ¿Cuánto tiempo tenéis?|ca Que casi nunca falla.|sh Que no me devuelve el cargador.",
+  "¿Buscas a {R} en cuanto se apaga el semáforo?|am Siempre sé dónde está.|da No. Sigo mi plan de carrera.|pu Es al revés: me busca a mí.",
+  "¿Se ha hablado de poner paz entre vosotros?|ca Por mí, hablamos cuando quiera.|pu ¿Paz? Esto es la Fórmula 1.|re Si se ha hablado, no os lo diré.",
+  "¿Disfrutas de esta rivalidad con {R}?|am Muchísimo. Saca lo mejor de mí.|sh La afición seguro que sí.|hu A veces desgasta.",
+  "¿Quién va ganando el duelo psicológico?|pu Mirad quién ha venido con sonrisa.|ca No hay ningún duelo psicológico.|re Ni lo sé ni me importa.",
+  "¿Respetas a {R}?|ca Mucho, aunque compitamos al máximo.|pu Lo que se gana en pista, ni más ni menos.|hu Sí. He aprendido de esta rivalidad.",
+  "¿Hasta dónde llegarías para ganar a {R}?|am Hasta el límite del reglamento.|da Hasta donde sea bueno para mis puntos.|ca Siempre con limpieza.",
+  "¿Te quita el sueño {R}?|sh Me lo quita mi vecino, que toca la batería.|pu Creo que es al contrario.|hu Alguna noche he repasado nuestras carreras.",
+  "¿Crees que {R} habla demasiado?|pu Habla más de lo que corre.|ca Cada uno es como es.|re Prefiero no hablar de quien habla.",
+  "¿Terminará mal esta rivalidad?|ca No. Al final nos daremos la mano.|pu Para {R}, seguramente.|hu Espero que no. Hay que saber parar.",
+  "¿Te ha pedido tu equipo que bajes el tono con {R}?|eq Sí, y voy a hacerles caso.|re Eso es interno.|pu Sí, y aquí me veis.",
+  "¿Qué tiene {R} que te haga mejorar?|ca Velocidad. Me obliga a no relajarme.|da Obliga a preparar mejor cada carrera.|pu Nada. Mejoro por mi cuenta.",
+  "¿Verías bien compartir equipo con {R}?|sh Con dos garajes y un muro en medio, sí.|ca Sí. Seríamos muy fuertes.|pu Antes corro en bicicleta.",
+  "¿Quién empezó esta guerra?|pu Yo no fui.|ca No es una guerra.|sh La culpa es del calendario, que nos junta.",
+  "¿Harías las paces con {R} hoy mismo?|ca Ahora mismo, si quiere.|am Después de ganarle.|re Lo hablaríamos en privado.",
+  "¿Está {R} a tu altura?|ca Totalmente. Por eso es tan bonito.|pu Se está esforzando por llegar.|hu Hay días en los que está por encima.",
+  "¿Te ves en una curva con {R} en la última vuelta?|am Es lo que sueño.|ca Sí, y con espacio para los dos.|pu Uno de los dos frenará antes. No seré yo.",
+  "¿Alimentáis esta rivalidad para la prensa?|sh Cobramos comisión por titular.|re La alimentáis vosotros.|ca No. Es competencia sana.",
+  "¿Qué titular pondrías a tu duelo con {R}?|pu «{R} vuelve a mirar desde atrás».|sh «Se busca árbitro con paciencia».|ca «Dos rivales, mucho respeto».",
+  "¿Puede costaros puntos a los dos?|da Sí, y hay que evitarlo.|hu Sí. Tenemos que pensar más en la carrera.|am Solo a uno de los dos.",
+  "¿Qué sentirías si {R} ganara el campeonato?|ca Le aplaudiría.|am No va a pasar.|re No me planteo eso.",
+  "¿Qué le dices a {R} si te está escuchando?|pu Que revise los retrovisores: voy llegando.|ca Suerte y nos vemos en la pista.|sh Que baje la tele y se ponga a entrenar."],
+ near:[
+  "¿Qué opinas del nivel de {R}?|ca Muy alto. Hay que estar atento.|da Fuerte en ritmo de carrera. Lo tengo estudiado.|pu Correcto, sin más.",
+  "¿Tienes a {R} en tu punto de mira?|am Sí. Quiero acabar siempre por delante.|ca Como a muchos otros. Hay gran nivel.|re No comparto mis planes.",
+  "¿Puede nacer aquí una rivalidad con {R}?|am Ojalá. Esto necesita chispa.|ca Si nace, que sea con respeto.|pu Para eso hacen falta dos al mismo nivel.",
+  "¿En qué eres mejor que {R}?|am En no rendirme.|hu No sabría decirte. Los dos tenemos cosas buenas.|pu La lista es larga.",
+  "¿Y en qué es mejor {R}?|ca En constancia. Se lo reconozco.|da En las salidas. Lo hemos medido.|sh En elegir gafas de sol.",
+  "¿Has estudiado las carreras de {R}?|da Sí. Miro a todos mis rivales.|re No voy a desvelar mi preparación.|pu No me hace falta.",
+  "¿Te gustaría correr con el coche de {R}?|eq No. Estoy muy bien con el mío.|qu No me importaría probar algo más rápido.|sh Si me deja las llaves, sí.",
+  "¿Es {R} alguien de quien fiarse en una pelea en pista?|ca Sí. Siempre deja espacio.|pu Yo dejaría un metro más, por si acaso.|re Lo iremos viendo.",
+  "¿Cómo te preparas para medirte con {R}?|da Con vídeo, datos y simulador.|am Pensando solo en atacar.|sh Con una buena lista de canciones.",
+  "¿Quién acabará por delante a final de temporada, {R} o tú?|am Yo.|hu Ojalá yo, pero va a estar difícil.|ca Quien mejor lo haga. Sin más.",
+  "¿Has coincidido con {R} fuera de la pista?|ca Sí, y es muy buena gente.|re Poco.|sh En la cola del baño. Fue tenso.",
+  "¿Te motiva especialmente ganar a {R}?|am Me motiva mucho.|da Me motiva sumar puntos, sea contra quien sea.|pu Me motiva ganar a alguien más rápido.",
+  "¿Crees que {R} te respeta?|ca Creo que sí, y es mutuo.|pu Va aprendiendo a hacerlo.|re Es una pregunta para {R}.",
+  "¿Tiene {R} mejor coche que tú?|eq No cambio el mío por ninguno.|qu Sin duda.|da Distinto. Mejor en rectas, peor en curvas.",
+  "¿Qué consejo le pedirías a {R}?|hu Cómo mantiene la calma.|sh Dónde se corta el pelo.|pu No soy de pedir consejos.",
+  "¿Ves a {R} como candidato a algo grande?|ca Sí. Tiene talento de sobra.|pu Para la candidatura, quizá. Para ganar, ya veremos.|hu Más que yo ahora mismo, quizá.",
+  "¿Te sorprende el rendimiento de {R}?|ca No. Sabía de lo que era capaz.|da No. Los números lo anunciaban.|pu Sí. Esperaba más.",
+  "¿Qué recuerdas de tus duelos con {R}?|ca Buenos momentos y juego limpio.|am Los que gané.|re Prefiero mirar al futuro.",
+  "¿Dejarías pasar a {R} para evitar un toque?|hu Si toca pensar en los puntos, sí.|am No. Que busque otro sitio.|da Depende de lo que haya en juego.",
+  "¿Podríais ser compañeros {R} y tú?|ca Sí. Nos llevaríamos bien.|am Sí, siempre que asuma quién va delante.|sh Solo si no ronca en los viajes.",
+  "¿Qué pensaste al ver a {R} en pista hoy?|da En dónde podía estar mi ventaja.|am En superarlo.|sh En lo bonito que lleva pintado el casco.",
+  "¿Le das demasiada importancia a {R}?|re Se la dais vosotros.|ca La que merece un buen rival.|pu Apenas pienso en eso.",
+  "¿Aprendes algo compitiendo con {R}?|hu Siempre. Me obliga a revisar mis errores.|da Mucho. Usa líneas distintas a las mías.|pu Creo que el aprendizaje es suyo.",
+  "¿Qué puesto le darías a {R} entre tus rivales?|ca Muy arriba.|re No hago listas.|pu Déjame mirar… Todavía no aparece."],
+ lead:[
+  "¿Cómo se duerme siendo líder del campeonato?|sh Boca arriba y con buenos sueños.|hu Con respeto. Esto cambia rápido.|am Como quien está donde quería.",
+  "¿Es {S} tu único rival por el título?|ca No. Hay mucha gente capaz.|pu Ni siquiera tengo claro que lo sea.|da Por puntos, sí es quien más cerca está.",
+  "¿Vas a empezar a correr con cabeza?|da Ya lo hago. Los puntos mandan.|am No. Voy a seguir atacando.|sh ¿Hasta ahora con qué creéis que corría?",
+  "¿Pesa más atacar o defender el liderato?|hu Defender. Todos te miran.|am Atacar siempre. Defender no es lo mío.|da Sumar. Lo demás es ruido.",
+  "¿Qué puede quitarte el título?|hu Mis propios errores.|pu Nadie de esta sala.|da Un par de abandonos. Por eso cuidamos la fiabilidad.",
+  "¿Has hecho ya cuentas?|da Las hace el equipo. Yo conduzco.|sh Se me dan fatal. Por eso corro.|am No me hacen falta. Quiero ganarlo todo.",
+  "¿Sientes a {S} presionándote?|ca Sí. Está haciendo una gran temporada.|pu Lo siento lejos.|am Que presione. Me gusta.",
+  "¿Es tu mejor momento como piloto?|am Todavía no habéis visto lo mejor.|hu Es un buen momento, y hay que cuidarlo.|eq Es el mejor momento del equipo.",
+  "¿A quién le debes este liderato?|eq A cada persona del garaje.|am A mi trabajo.|hu A mucha gente que me ha aguantado.",
+  "¿Ha cambiado tu vida liderar el campeonato?|sh Ahora me saluda el portero.|hu No. Sigo haciendo lo mismo.|re Mi vida privada es privada.",
+  "¿Te molesta que se hable más de {S} que de ti?|pu Que hablen. Los puntos los tengo yo.|ca Para nada. Se lo ha ganado.|re No sigo lo que se publica.",
+  "¿Crees que el campeonato está encarrilado?|hu En absoluto. Queda mucho.|am Está donde yo quiero.|da Los números dicen que aún está abierto.",
+  "¿Firmarías acabar segundo?|am Ni en sueños.|hu Si llega, lo aceptaré, pero no lo firmo.|sh ¿Dónde está la letra pequeña?",
+  "¿Notas que ahora todos corren contra ti?|pu Sí, y no les está sirviendo.|ca Es normal. Yo haría lo mismo.|am Sí, y me encanta.",
+  "¿El equipo te trata distinto desde que lideras?|eq Igual de bien que el primer día.|sh Ahora me guardan el mejor bocadillo.|re Eso queda en casa.",
+  "¿Tienes miedo a fallar?|hu Todo el mundo lo tiene.|am No existe esa palabra para mí.|da Lo reduzco preparando cada detalle.",
+  "¿Qué le dirías a {S}?|ca Que me está obligando a dar lo mejor.|pu Que disfrute de las vistas.|am Que no voy a aflojar.",
+  "¿Cambiarás tu estrategia para proteger la ventaja?|da Según la pista. Lo veremos carrera a carrera.|am No. La mejor defensa es ganar.|eq Lo que decida el muro me parecerá bien.",
+  "¿Te sientes ya campeón?|hu No. Queda muchísimo trabajo.|am Tengo lo que hace falta para serlo.|re No voy a daros ese titular.",
+  "¿Qué momento te trajo hasta el liderato?|da La regularidad. No hay un solo momento.|eq El día en que todos creímos en el proyecto.|am Mi primera gran remontada de carácter.",
+  "¿Hay alguien más por quien temer aparte de {S}?|ca Varios. No quiero dejarme a nadie.|pu Por ahora, no veo a nadie.|da Miramos a los cuatro o cinco primeros.",
+  "¿Qué harás si pierdes el liderato?|am Recuperarlo.|hu Aceptarlo y seguir trabajando.|sh Pedir que me devuelvan la entrada.",
+  "¿Cuánta ventaja necesitas sobre {S} para respirar?|da La que haga falta para que salgan las cuentas.|am Toda la que pueda conseguir.|hu Ninguna basta. Un mal día y se acabó.",
+  "¿Qué significaría ganar este campeonato?|eq Un premio para toda la gente que trabaja conmigo.|am Cumplir lo que dije que haría.|sh Que mi madre deje de preguntar cuándo busco trabajo."],
+ chase:[
+  "¿Ves alcanzable a {S}?|am Totalmente.|da Sí. Las cuentas salen con regularidad.|hu Está difícil, pero hay que intentarlo.",
+  "¿Has perdido ya el campeonato?|am Ni de broma.|hu No depende solo de mí.|re Preguntad al final.",
+  "¿Qué hace mejor {S} esta temporada?|ca Casi todo. Hay que reconocerlo.|da No fallar. Suma siempre.|pu Tener suerte.",
+  "¿Vas a arriesgar más a partir de ahora?|am Sí. No tengo nada que perder.|da Solo cuando los números lo aconsejen.|hu Con cabeza. Un error sale muy caro.",
+  "¿Se le puede meter presión a {S}?|pu Se le nota ya.|am Ganando carreras, sí.|ca Tiene mucha calma. No será fácil.",
+  "¿Dónde has perdido más puntos?|hu En mis errores. Los tengo contados.|qu En decisiones del muro.|da En las carreras en las que no puntué arriba.",
+  "¿Necesitas que {S} falle?|am No. Me basta con ganar yo.|hu Un poco de ayuda no vendría mal.|sh Que pinche una vez. Solo pido eso.",
+  "¿Cuál es tu plan para recortar?|da Sumar en todas y ganar cuando se pueda.|am Atacar desde la próxima salida.|re Si os lo cuento, se entera {S}.",
+  "¿Crees que {S} te tiene miedo?|pu Debería.|ca No, y tampoco lo busco.|sh Solo cuando llevo el casco amarillo.",
+  "¿Te da tu equipo lo necesario para luchar el título?|eq Todo y más.|qu Aún no.|da Estamos trabajando en lo que falta.",
+  "¿Hay que dar ya el campeonato a {S}?|pu Dádselo vosotros. Yo pienso quitárselo.|ca Lleva ventaja y se la ha ganado.|am Que nadie grabe el trofeo todavía.",
+  "¿Cómo te motivas yendo por detrás?|am Mirando al que va delante.|eq Pensando en la gente que trabaja conmigo.|hu Recordando de dónde vengo.",
+  "¿Aceptarías ya un segundo puesto final?|am No he venido a quedarme a medias.|hu Sería un gran año, pero quiero más.|re No hablo de eso con carreras por delante.",
+  "¿Qué carrera cambiarías si pudieras?|hu Más de una. He fallado cuando no debía.|da La que peor preparamos.|sh La que perdí por no llevar mi amuleto.",
+  "¿Te ves con más ritmo que {S}?|am Sí, y se va a ver.|da En algunas pistas, sí.|ca Ahora mismo va muy rápido.",
+  "¿Merece {S} el liderato?|ca Sí. Los puntos no mienten.|pu De momento está ahí. Ya veremos cuánto dura.|re Es lo que dice la tabla.",
+  "¿Quién tiene más presión, {S} o tú?|pu {S}. Tiene mucho que perder.|hu Yo. Tengo que ir a buscarle.|sh Los neumáticos, seguro.",
+  "¿Aún crees en el título?|am Cada mañana.|eq Sí, porque este equipo nunca se rinde.|hu Creo, aunque sé que es difícil.",
+  "¿Pedirías ayuda a otros pilotos contra {S}?|ca No. Eso se gana limpiamente.|pu Con que no estorben, me vale.|sh Solo si trabajan gratis.",
+  "¿Qué le falta a tu temporada?|da Regularidad.|am Dos victorias seguidas.|qu Un coche que responda siempre.",
+  "¿Le has dicho algo a {S} después del {GP}?|ca Enhorabuena, como corresponde.|pu Que no se relaje.|re Nada.",
+  "¿Cuándo sabremos si vas en serio?|am Ya lo sabéis.|da En las próximas tres carreras.|pu Lo sabrá {S} antes que vosotros.",
+  "¿Te desgasta ir siempre remando desde atrás?|hu Sí, no voy a mentir.|am No. Me hace más fuerte.|eq Menos, porque remamos todos.",
+  "¿Qué dirás si acabas ganando el campeonato?|sh Que tengo este discurso escrito desde los seis años.|pu Que os lo avisé.|eq Que es de todos los que estuvieron en los días malos."]};
+[QR,QT,QV].forEach(function(B){Object.keys(B).forEach(function(k){var b=B[k];b.k=k;
+  b.v=[{q:b.q,o:b.o}].concat((PRESS_MORE[k]||[]).map(function(l){var p=l.split('|');return {q:p[0],o:p.slice(1).map(function(a){var t=TONES[a.slice(0,2)],s=a.slice(3);return [s,s,t[0],t[1]]})}}))})});
+/* Elige una pregunta que el piloto aún no haya tenido esta temporada. Si ya respondió, se respeta la guardada (sin número: la original). */
+function pickVar(bank,uid,seed,doc,used){var key=uid+':'+bank.k,u=used[key]||(used[key]={}),i;
+  if(doc)i=bank.v[+doc.q||0]?(+doc.q||0):0;
+  else{var ord=shuffleIdx(bank.v.length,seed+':pq:'+key),free=ord.filter(function(x){return !u[x]});if(!free.length){u=used[key]={};free=ord}i=free[0]}
+  u[i]=1;return i}
+function mkQ(k,bank,vars,aboutKey,aboutUid,vi){var b=bank.v[vi||0];return {k:k,vi:vi||0,text:fill(b.q,vars),aboutKey:aboutKey||null,aboutUid:aboutUid||null,
+  opts:b.o.map(function(o){return {label:fill(o[0],vars),quote:fill(o[1],vars),e:o[2],rv:o[3]||0}})}}
 function effStr(e){var n=[['Tensión',e[0]],['Moral',e[1]],['Fama',e[2]],['Confianza',e[3]]].filter(function(x){return x[1]!==0});
   return n.length?n.map(function(x){return x[0]+' '+(x[1]>0?'+':'')+x[1]}).join(' · '):'Sin efecto'}
 
@@ -599,14 +998,32 @@ function aheadOf(a,b){var fa=a.st==='F',fb=b.st==='F';if(fa&&fb)return a.pos<b.p
 function applyPersona(e,persona){var x=e.slice();if(persona==='carismatico')x[2]+=1;else if(persona==='polemico'){x[0]+=1;x[2]+=1}else if(persona==='reservado')x[0]-=1;return x}
 function entLabel(e,by){return isAiE(e)?String(e).slice(3):(by[e]?by[e].name:'Piloto')}
 
+/* ---- reglas de rivalidad, papel y corralito ---- */
+var RIV_ADJ=8,RIV_DECL=4;
+var ROLE_LV=['dev','tit','ref'],ROLE_MULT={ref:1.5,tit:1,dev:.6},ROLE_RUN=3,ROLE_INT=10,ROLE_ULT=10,ULT_RUN=3,ULT_OK=2,FIRE_CONF=15;
+var MISS_C=3,MISS_M=2,MISS_F=2;
+/* Papel de un piloto tras una carrera: tres seguidas sin cumplir bajan un nivel; tres cumpliendo lo recuperan, sin pasar del firmado.
+   Quien ya está en el papel más bajo recibe un ultimátum: cumplir 2 de las 3 siguientes o despido. */
+function roleStep(R,p,signed){
+  if(!R||R.team!==p.team||R.signed!==signed)R={team:p.team,signed:signed,cur:signed,bad:0,good:0,ult:null,fired:false};
+  p.role=R.cur;p.roleEv=null;var i=ROLE_LV.indexOf(R.cur);
+  if(R.fired){}
+  else if(R.ult){R.ult.n++;if(p.ok)R.ult.ok++;
+    if(R.ult.ok>=ULT_OK){R.ult=null;p.roleEv='safe'}
+    else if(R.ult.n-R.ult.ok>ULT_RUN-ULT_OK){R.ult=null;R.fired=true;p.roleEv='fire'}}
+  else if(p.ok){R.bad=0;if(R.cur!==R.signed&&++R.good>=ROLE_RUN){R.cur=ROLE_LV[i+1];R.good=0;p.roleEv='up'}}
+  else{R.good=0;if(++R.bad>=ROLE_RUN){R.bad=0;if(i>0){R.cur=ROLE_LV[i-1];p.roleEv='down'}else{p.roleEv='ult';R.ult={n:0,ok:0}}}}
+  p.roleNew=R.cur;p.bad=R.bad;p.ult=R.ult?{n:R.ult.n,ok:R.ult.ok}:null;p.fired=R.fired;p.demoted=R.cur!==R.signed;return R}
+
 function champReplay(L,players,races,ctx){
   ctx=ctx||{};var pressDocs=ctx.press||{};
   var by={};players.forEach(function(p){by[p.uid]=p});
   var cl=function(v,a,b){return Math.max(a,Math.min(b,v))};
   var rivs=[];(ctx.rivs||[]).forEach(function(x){if(!x||!x.a||!x.t)return;var t=String(x.t);
     if(isAiE(t)){t='ai:'+t.slice(3).replace(/\|/g,'').trim().slice(0,40);if(t.length<4)return}else if(!by[t])return;
-    if(!by[x.a]||x.a===t)return;rivs.push({id:x.id||(x.a+'-'+t),a:x.a,t:t,n0:+x.n0||0,at:+x.at||0})});
-  var conf={},mo={},tn={},fm={},heat={},wins={},streak={},drought={},rounds=[],prevLeader=null,prevGap=null,mktLast={},h2h={},obj={},hr={};
+    if(!by[x.a]||x.a===t)return;rivs.push({id:x.id||(x.a+'-'+t),a:x.a,t:t,n0:+x.n0||0,n1:x.n1!=null?+x.n1:null,at:+x.at||0})});
+  var NS=seasonLen(L);
+  var conf={},mo={},tn={},fm={},heat={},wins={},streak={},drought={},rounds=[],prevLeader=null,prevGap=null,mktLast={},h2h={},obj={},hr={},usedQ={},roleS={},miss={};
   players.forEach(function(p){conf[p.uid]=55;mo[p.uid]=55;tn[p.uid]=20;fm[p.uid]=30;wins[p.uid]=0;streak[p.uid]=0;drought[p.uid]=0;h2h[p.uid]={rw:0,rl:0,qw:0,ql:0,mate:''};obj[p.uid]={ok:0,n:0,last:null}});
   rivs.forEach(function(x){hr[x.id]={w:0,l:0,races:0,coll:0,ovt:0}});
   races.forEach(function(r,idx){
@@ -618,9 +1035,14 @@ function champReplay(L,players,races,ctx){
     var tsum={},tcnt={};r.rows.forEach(function(row){if(row[2]<0)return;tsum[row[2]]=(tsum[row[2]]||0)+row[0];tcnt[row[2]]=(tcnt[row[2]]||0)+1});
     var tavg=function(t){return tcnt[t]?tsum[t]/tcnt[t]:0};
     var tdelta=function(t){return tcnt[t]?EXPV[tierOf2(t)]-tavg(t)/cars:0};
+    /* quien no respondió a la prensa tras la carrera anterior */
+    var missed=Object.keys(miss).map(function(u){var x=miss[u];conf[u]=clamp(conf[u]-MISS_C*x.k);mo[u]=clamp(mo[u]-MISS_M*x.k);if(x.all)fm[u]=clamp(fm[u]-MISS_F);return Object.assign({uid:u},x)});
+    P.forEach(function(p){p.miss=miss[p.uid]||null});miss={};
     /* confianza (objetivo de contrato) */
     P.forEach(function(p){var tier=tierOf2(p.team);p.goal=Math.max(1,Math.round(cars*FRAC[tier]));p.ok=p.st==='F'&&p.pos<=p.goal;
-      var c=conf[p.uid]+(p.ok?9:(p.st!=='F'?-13:-8));if(p.st==='F'&&p.pos===1)c+=5;else if(p.st==='F'&&p.pos<=3)c+=3;
+      var sg=(r.roles&&r.roles[p.uid])||((ctx.seats||{})[p.uid]&&ctx.seats[p.uid].team===p.team&&ctx.seats[p.uid].role)||'tit';if(!ROLE_MULT[sg])sg='tit';
+      roleS[p.uid]=roleStep(roleS[p.uid],p,sg);
+      var c=conf[p.uid]+(p.ok?9:-Math.round((p.st!=='F'?13:8)*ROLE_MULT[p.role]));if(p.roleEv==='ult')c-=ROLE_ULT;if(p.roleEv==='fire')c=Math.min(c,FIRE_CONF);if(p.st==='F'&&p.pos===1)c+=5;else if(p.st==='F'&&p.pos<=3)c+=3;
       if(tn[p.uid]>=75)c-=3;if(mo[p.uid]<30)c-=2;conf[p.uid]=clamp(c);
       obj[p.uid].n++;if(p.ok)obj[p.uid].ok++;obj[p.uid].last=p.ok;
       drought[p.uid]=p.pts>0?0:drought[p.uid]+1;streak[p.uid]=(W&&W.uid===p.uid)?streak[p.uid]+1:0;if(W&&W.uid===p.uid)wins[p.uid]++});
@@ -633,18 +1055,18 @@ function champReplay(L,players,races,ctx){
     Object.keys(r.ev.ovt||{}).forEach(function(k){var s=k.split('-'),a=mapU(+s[0]),b=mapU(+s[1]);if(a&&b&&a!==b)get(a,b).ovt+=r.ev.ovt[k]});
     P.forEach(function(x,i){P.slice(i+1).forEach(function(y){if(x.st==='F'&&y.st==='F'&&Math.abs(x.pos-y.pos)===1)get(x.uid,y.uid).adj=1})});
     /* rivalidades declaradas */
-    var activeR=rivs.filter(function(x){return x.n0<n}),declKeys={},declFirst={},declInfo=[];
+    var activeR=rivs.filter(function(x){return x.n0<n&&n<=NS&&(x.n1===null||n<=x.n1)}),declKeys={},declFirst={},declInfo=[];
     activeR.forEach(function(x){var k=rk(x.a,x.t);declKeys[k]=1;if(x.n0===n-1)declFirst[k]=1;
       var pa=ent(x.a),pb=ent(x.t);if(!pa||!pb)return;var q=get(x.a,x.t);q.decl=1;
       if(isAiE(x.t)){var lo=Math.min(pa.ci,pb.ci),hi=Math.max(pa.ci,pb.ci);q.ovt+=((r.ev.ovt||{})[lo+'-'+hi])||0;if(pa.st==='F'&&pb.st==='F'&&Math.abs(pa.pos-pb.pos)===1)q.adj=1}});
     Object.keys(heat).forEach(function(k){heat[k]=Math.max(0,heat[k]-(declKeys[k]?3:6))});
     var hot=null,mates=null;
     Object.keys(pairs).forEach(function(k){var q=pairs[k],pa=ent(q.a),pb=ent(q.b);if(!pa||!pb)return;
-      var cm=q.decl?1.5:1,both=pa.st==='F'&&pb.st==='F';
-      var d=Math.min(q.coll,2)*25*cm+Math.min(q.ovt,3)*4*cm+(q.adj?6:0)+((q.coll>0&&(!both))?8:0)+((q.decl&&both)?4:0);
+      /* Solo cuenta el resultado: puestos seguidos (doble si es declarada) o, si es declarada, que uno acabe delante del otro. */
+      var d=q.adj?RIV_ADJ*(q.decl?2:1):(q.decl&&aheadOf(pa,pb)!==0)?RIV_DECL:0;
       q.same=pa.team===pb.team&&pa.team>=0;if(q.same)d*=1.25;
       if(q.decl&&declFirst[k]&&(heat[k]||0)<30)heat[k]=30;
-      if(d<=0){if(q.decl)q.heat=heat[k]||0;return}
+      if(d<=0&&!q.coll){if(q.decl)q.heat=heat[k]||0;return}
       heat[k]=clamp((heat[k]||0)+d);q.heat=heat[k];q.pa=pa;q.pb=pb;
       if(isAiE(q.b))return;
       if(!hot||q.heat>hot.heat)hot=q;
@@ -654,10 +1076,10 @@ function champReplay(L,players,races,ctx){
       h.races++;if(ah>0)h.w++;else if(ah<0)h.l++;if(q){h.coll+=q.coll;h.ovt+=q.ovt}
       declInfo.push({id:x.id,a:x.a,t:x.t,ahead:ah,w:h.w,l:h.l,heat:heat[k]||0,coll:q?q.coll:0})});
     /* medidores del piloto */
-    var clU={},ovU={};Object.keys(pairs).forEach(function(k){var q=pairs[k];[q.a,q.b].forEach(function(e){if(!isAiE(e)){clU[e]=(clU[e]||0)+q.coll;ovU[e]=(ovU[e]||0)+q.ovt}})});
+    var ovU={};Object.keys(pairs).forEach(function(k){var q=pairs[k];[q.a,q.b].forEach(function(e){if(!isAiE(e)){ovU[e]=(ovU[e]||0)+q.ovt}})});
     P.forEach(function(p){var u=p.uid,mh=0;
       Object.keys(heat).forEach(function(k){var s=k.split('|');if(s[0]===u||s[1]===u)mh=Math.max(mh,heat[k])});
-      var imp=Math.min(clU[u]||0,2)*8+Math.min(p.pens,2)*4+(p.st!=='F'?5:0)+(p.ok?0:3)+(conf[u]<30?5:0);
+      var imp=Math.min(p.pens,2)*4+(p.st!=='F'?5:0)+(p.ok?0:3)+(conf[u]<30?5:0);
       tn[u]=clamp(tn[u]+((10+.6*mh)-tn[u])*.5+imp);
       var td=tdelta(p.team);p.tavg=Math.round(tavg(p.team)*10)/10;p.texp=Math.max(1,Math.round(EXPV[tierOf2(p.team)]*cars));p.td=td;
       mo[u]=clamp(mo[u]+(55-mo[u])*.08+cl(td*60,-14,14)+((W&&W.uid===u)?2:0));
@@ -671,40 +1093,45 @@ function champReplay(L,players,races,ctx){
     /* preguntas de prensa */
     var st0=champStandings(players,races.slice(0,n)),sp=st0.drivers.filter(function(d){return d.uid});
     P.forEach(function(p){var u=p.uid,pl=by[u],persona=(pl.p&&pl.p.persona)||'reservado',qs=[],bk=bucketOf(p,cars);
-      qs.push(mkQ('race',QR[bk],{GP:gp},null,null));
+      var ask=function(k,bank,vars,aK,aU){return mkQ(k,bank,vars,aK,aU,pickVar(bank,u,L.seed,pressDocs[r.id+'-'+u+'-'+{race:0,team:1,riv:2}[k]],usedQ))};
+      qs.push(ask('race',QR[bk],{GP:gp},null,null));
       var td=p.td,tnm=p.team>=0?teamName(p.team):'tu equipo',tv={team:tnm,GP:gp,mate:p.mate?p.mate.name:''},tq;
       if(p.team>=0&&td>=.1)tq=QT.over;else if(p.team>=0&&td<=-.1)tq=QT.under;
-      else if(p.mate)tq=aheadOf(p,{pos:p.mate.pos,st:p.mate.st})>=0?QT.mateW:QT.mateL;else tq=QT.neutral;
-      qs.push(mkQ('team',tq,tv,null,null));
+      else{var am=p.mate?aheadOf(p,{pos:p.mate.pos,st:p.mate.st}):0;tq=am>0?QT.mateW:am<0?QT.mateL:QT.neutral}
+      qs.push(ask('team',tq,tv,null,null));
       var rv=null,dec=activeR.filter(function(x){return x.a===u&&ent(x.t)}).sort(function(x,y){return (heat[rk(y.a,y.t)]||0)-(heat[rk(x.a,x.t)]||0)})[0];
-      if(dec){var k1=rk(dec.a,dec.t),h1=heat[k1]||0,R1=entLabel(dec.t,by),cq=pairs[k1]&&pairs[k1].coll>0&&!isAiE(dec.t);
-        rv=mkQ('riv',cq?QV.coll:(h1>=40?QV.hot:QV.near),{R:R1,GP:gp},k1,dec.t)}
+      /* un toque siempre lleva su pregunta, aunque no cambie la rivalidad */
+      var tk=Object.keys(pairs).filter(function(k){var q=pairs[k];return q.coll>0&&!isAiE(q.b)&&(q.a===u||q.b===u)})[0];
+      if(tk){var o1=pairs[tk].a===u?pairs[tk].b:pairs[tk].a;rv=ask('riv',QV.coll,{R:by[o1].name,GP:gp},tk,o1)}
+      if(!rv&&dec){var k1=rk(dec.a,dec.t),h1=heat[k1]||0,R1=entLabel(dec.t,by);
+        rv=ask('riv',h1>=40?QV.hot:QV.near,{R:R1,GP:gp},k1,dec.t)}
       if(!rv){var best=null;Object.keys(heat).forEach(function(k){var s=k.split('|');if(isAiE(s[1])||(s[0]!==u&&s[1]!==u)||heat[k]<35)return;if(!best||heat[k]>heat[best])best=k});
-        if(best){var s2=best.split('|'),o2=s2[0]===u?s2[1]:s2[0];if(by[o2])rv=mkQ('riv',(pairs[best]&&pairs[best].coll>0)?QV.coll:QV.hot,{R:by[o2].name,GP:gp},best,o2)}}
+        if(best){var s2=best.split('|'),o2=s2[0]===u?s2[1]:s2[0];if(by[o2])rv=ask('riv',QV.hot,{R:by[o2].name,GP:gp},best,o2)}}
       if(!rv&&p.st==='F'){var adj=r.rows.filter(function(x){return x[8]!==p.ci&&Math.abs(x[0]-p.pos)===1&&!(p.team>=0&&x[2]===p.team)}).sort(function(x,y){return (y[7]?1:0)-(x[7]?1:0)||x[0]-y[0]})[0];
-        if(adj){var au=mapU(adj[8]);rv=au?mkQ('riv',QV.near,{R:by[au].name,GP:gp},pk(u,au),au):mkQ('riv',QV.near,{R:nice(adj[1]),GP:gp},null,'ai:'+nice(adj[1]))}}
+        if(adj){var au=mapU(adj[8]);rv=au?ask('riv',QV.near,{R:by[au].name,GP:gp},pk(u,au),au):ask('riv',QV.near,{R:nice(adj[1]),GP:gp},null,'ai:'+nice(adj[1]))}}
       if(!rv&&sp.length>=2){var me=sp.filter(function(d){return d.uid===u})[0];
-        if(me&&sp[0].uid===u)rv=mkQ('riv',QV.lead,{gap:sp[0].pts-sp[1].pts,S:sp[1].name,GP:gp},null,null);
-        else if(me&&sp[0].pts>me.pts)rv=mkQ('riv',QV.chase,{gap:sp[0].pts-me.pts,S:sp[0].name,GP:gp},null,null)}
+        if(me&&sp[0].uid===u)rv=ask('riv',QV.lead,{gap:sp[0].pts-sp[1].pts,S:sp[1].name,GP:gp},null,null);
+        else if(me&&sp[0].pts>me.pts)rv=ask('riv',QV.chase,{gap:sp[0].pts-me.pts,S:sp[0].name,GP:gp},null,null)}
       if(rv)qs.push(rv);
       qs.forEach(function(q,k){q.id=r.id+'-'+u+'-'+k;var d=pressDocs[q.id];
         if(d&&q.opts[+d.idx]){q.ans=+d.idx;var o=q.opts[q.ans],e=applyPersona(o.e,persona);
           tn[u]=clamp(tn[u]+e[0]);mo[u]=clamp(mo[u]+e[1]);fm[u]=clamp(fm[u]+e[2]);conf[u]=clamp(conf[u]+e[3]);
           if(q.aboutKey&&o.rv)heat[q.aboutKey]=clamp((heat[q.aboutKey]||0)+o.rv)}});
-      p.q=qs});
+      p.q=qs;var un=qs.filter(function(q){return q.ans===undefined}).length;if(r.pr&&un)miss[u]={k:un,all:un===qs.length,gp:gp}});
     var snap={};players.forEach(function(p){snap[p.uid]={t:tn[p.uid],m:mo[p.uid],c:conf[p.uid],f:fm[p.uid]}});
-    var news=champNews({n:n,mktLast:mktLast,r:r,P:P,rng:rng,gp:gp,cars:cars,by:by,hot:hot,topHeat:null,mates:mates,conf:conf,streak:streak,drought:drought,collU:collU,sp:sp,prevLeader:prevLeader,prevGap:prevGap,decl:declInfo,heat:heat});
+    var ends=[];if(n===NS){var seenR={};activeR.slice().sort(function(x,y){return hr[y.id].races-hr[x.id].races}).forEach(function(x){var k=rk(x.a,x.t),z=hr[x.id];if(seenR[k]||!z.races)return;seenR[k]=1;ends.push({a:x.a,t:x.t,w:z.w,l:z.l})})}
+    var news=champNews({ends:ends,missed:missed,n:n,mktLast:mktLast,r:r,P:P,rng:rng,gp:gp,cars:cars,by:by,hot:hot,topHeat:null,mates:mates,conf:conf,streak:streak,drought:drought,collU:collU,sp:sp,prevLeader:prevLeader,prevGap:prevGap,decl:declInfo,heat:heat});
     prevLeader=sp.length?sp[0].uid:null;prevGap=sp.length>1?sp[0].pts-sp[1].pts:null;
     rounds.push({n:n,race:r,gp:gp,P:P,news:news,conf:JSON.parse(JSON.stringify(conf)),M:snap,sp:sp,decl:declInfo})});
   var heatList=Object.keys(heat).filter(function(k){return heat[k]>0}).map(function(k){var s=k.split('|');return {a:s[0],b:s[1],heat:heat[k]}}).sort(function(x,y){return y.heat-x.heat});
-  var nn=races.length,rivOut=rivs.map(function(x){var k=rk(x.a,x.t),h=hr[x.id];return {id:x.id,a:x.a,t:x.t,n0:x.n0,at:x.at,active:x.n0<nn,starts:x.n0+1,heat:heat[k]||0,w:h.w,l:h.l,races:h.races,coll:h.coll,ovt:h.ovt}});
+  var nn=races.length,rivOut=rivs.map(function(x){var k=rk(x.a,x.t),h=hr[x.id];return {id:x.id,a:x.a,t:x.t,n0:x.n0,at:x.at,closed:x.n1!==null||nn>=NS,active:x.n0<nn,starts:x.n0+1,heat:heat[k]||0,w:h.w,l:h.l,races:h.races,coll:h.coll,ovt:h.ovt}});
   var n2=races.length+1,rng2=rngFrom(L.seed+':pv'+n2),pv={n:n2,cars:races.length?races[races.length-1].rows.length:20};
   pv.trackId=(L.nextN===n2&&L.nextId!==undefined&&L.nextId!==null)?L.nextId:CAL[(n2-1)%CAL.length];
   var top=heatList.filter(function(x){return by[x.a]&&by[x.b]})[0];
   if(top&&top.heat>=45){pv.rumor=top.heat>=70?'Se espera tormenta: '+by[top.a].name+' y '+by[top.b].name+' llegan con la tensión por las nubes.':'Todas las miradas, puestas en '+by[top.a].name+' y '+by[top.b].name+' desde la primera curva.'}
   else pv.rumor=pick(rng2,PADN)[1];
   var M={};players.forEach(function(p){M[p.uid]={t:tn[p.uid],m:mo[p.uid],c:conf[p.uid],f:fm[p.uid]}});
-  return {rounds:rounds,pv:pv,conf:conf,heat:heatList,wins:wins,M:M,h2h:h2h,obj:obj,riv:rivOut}}
+  return {role:roleS,rounds:rounds,pv:pv,conf:conf,heat:heatList,wins:wins,M:M,h2h:h2h,obj:obj,riv:rivOut}}
 
 /* ---- carreras ---- */
 function normChampRace(d,id){var r=Object.assign({},d);r.id=id;r.at=r.at||0;
@@ -728,22 +1155,23 @@ function marketWindow(L,n){var N=seasonLen(L),half=Math.ceil(N/2),close=Math.min
 var INT_MEET=60,INT_WATCH=45,MAX_MEET=3,NEED=[0,72,50,35];
 /* Interés de cada equipo (0-100) carrera a carrera. */
 function marketFor(rounds,pl,uid,curTeam,seed){
-  var p=(pl&&pl.p)||{},form=35,races=0,I={},hist=[],t,noise={};
+  var p=(pl&&pl.p)||{},form=35,races=0,I={},hist=[],t,noise={},lme=null;
   for(t=0;t<=9;t++)noise[t]=(rngFrom(seed+':int:'+uid+':'+t)()-.5)*14;
-  var calc=function(team,fame,conf){var o={},my=team>=0?tierOf2(team):3;
+  var calc=function(team,fame,conf,dem){var o={},my=team>=0?tierOf2(team):3;
     for(var k=0;k<=9;k++){if(k===team)continue;var T=TI[k],v=50+(form-NEED[T.tier])*1.5+(fame-30)*.3+noise[k];
       if(T.like.indexOf(p.style)>=0)v+=6;if(String(p.academy)===String(k)&&p.academy!=='')v+=10;
       if((SIS[p.academy]||[]).indexOf(k)>=0)v+=4;
       if(T.tier>my)v+=conf<35?8:-12;
+      if(dem)v-=ROLE_INT;
       if(T.tier===1&&races<4)v=Math.min(v,INT_MEET-6);
       o[k]=clamp(v)}return o};
   rounds.forEach(function(r){var me=r.P.filter(function(x){return x.uid===uid})[0];if(!me)return;
     var cars=Math.max(20,r.race.rows.length),q=me.st==='F'?Math.max(0,1-(me.pos-1)/(cars-1)):0,ex=1-EXPV[tierOf2(me.team)];
     form=form*.8+20*(.55*q+.45*Math.max(0,Math.min(1,.5+q-ex)));races++;
-    var prev=I;I=calc(me.team,r.M[uid].f,r.M[uid].c);
+    var prev=I;I=calc(me.team,r.M[uid].f,r.M[uid].c,me.demoted);lme=me;
     var up=[],down=[];Object.keys(I).forEach(function(k){var a=prev[k]||0;if(I[k]>=INT_MEET&&a<INT_MEET)up.push(+k);else if(I[k]<INT_WATCH&&a>=INT_MEET)down.push(+k)});
     hist.push({n:r.n,up:up,down:down})});
-  if(races){var lm=rounds[rounds.length-1].M[uid];I=calc(curTeam,lm.f,lm.c)}
+  if(races){var lm=rounds[rounds.length-1].M[uid];I=calc(curTeam,lm.f,lm.c,lme.demoted&&lme.team===curTeam)}
   var fame=races?rounds[rounds.length-1].M[uid].f:30;
   return {form:Math.round(form),I:I,hist:hist,races:races,value:Math.max(.5,Math.round((form*form/220+fame/12)*10)/10)}}
 
@@ -762,12 +1190,21 @@ function adviceFor(r,uid,pl,prevs,nextGp,isLast){
   else if(me.grid>0&&me.grid-me.pos>=4)add('Gran remontada, pero no la necesites siempre','De P'+me.grid+' a P'+me.pos+'. Si mejoras la clasificación, ese mismo ritmo te pone en el podio.');
   else if(me.ok)add('Objetivo cumplido','El equipo te pedía top '+me.goal+' y hiciste P'+me.pos+'. Así se construye una carrera. Sigue sumando.');
   else add('Por debajo de lo que pide el contrato','Te pedían top '+me.goal+' y acabaste P'+me.pos+'. No hace falta arriesgar más: hace falta fallar menos.');
+  if(me.roleEv==='down')add('Has perdido peso en el equipo','Tres carreras sin cumplir y ahora eres '+ROLES[me.roleNew].toLowerCase()+'. Los demás equipos lo ven. Cumple tres seguidas y lo recuperas.');
+  else if(me.roleEv==='up')add('Recuperas tu papel','Vuelves a ser '+ROLES[me.roleNew].toLowerCase()+'. No lo sueltes.');
+  else if(me.roleEv==='ult')add('Ultimátum del equipo','Ya no pueden darte un papel menor. Cumple el objetivo en '+ULT_OK+' de las próximas '+ULT_RUN+' carreras o te despiden.');
+  else if(me.roleEv==='safe')add('Ultimátum superado','Has respondido cuando tocaba. El despido queda descartado, pero no volvamos a llegar aquí.');
+  else if(me.roleEv==='fire')add('Te despiden','No hemos superado el ultimátum. Correrás hasta que se abra el mercado y entonces tendrás que fichar por otro equipo. Me pongo a llamar ya.');
+  else if(me.fired)add('Seguimos buscando equipo','El despido no tiene vuelta atrás. Cada buen resultado de aquí al mercado nos abre una puerta.');
+  else if(me.ult)add('El ultimátum sigue en pie','Has cumplido en '+me.ult.ok+' de '+me.ult.n+'. Necesitas '+ULT_OK+' de '+ULT_RUN+' para seguir.');
+  else if(me.bad===ROLE_RUN-1)add('Cuidado con la próxima','Llevas '+me.bad+' carreras seguidas sin cumplir. Con una más, '+(me.role==='dev'?'llegará un ultimátum.':'perderás tu papel de '+ROLES[me.role].toLowerCase().replace('piloto ','')+'.'));
+  if(me.miss)add(me.miss.all?'No puedes faltar al corralito':'Dejaste preguntas sin contestar','La prensa es parte de tu trabajo. Te ha costado '+MISS_C*me.miss.k+' de confianza y '+MISS_M*me.miss.k+' de moral.');
   if(M.c<=30)add('Tu asiento peligra','La confianza del equipo está en '+M.c+'/100. Necesitamos cumplir el objetivo ya, y yo voy a ir moviendo contactos por si acaso.');
   if(M.t>=70)add('Baja el tono con la prensa','Tu tensión está en '+M.t+'/100. Elige respuestas tranquilas en la próxima rueda; los equipos leen todo.');
   if(M.m<30)add('Cuida a la gente del garaje','La moral del equipo está en '+M.m+'/100. Reconoce su trabajo en público, aunque el coche no acompañe.');
   if(me.mate&&me.mate.st==='F'&&me.st==='F'){if(me.mate.pos<me.pos-3)add('Tu compañero es tu primera vara de medir',me.mate.name+' acabó P'+me.mate.pos+' con el mismo coche. Mira sus datos y copia sin vergüenza lo que funcione.');
     else if(me.pos<me.mate.pos-3)add('Le ganas claramente a tu compañero','P'+me.pos+' frente al P'+me.mate.pos+' de '+me.mate.name+'. Es el argumento que más pesa cuando hablo con otros equipos.')}
-  out=out.slice(0,3);
+  out=out.slice(0,4);
   if(out.length<3&&p.weak&&TIP[p.weak])add('Para trabajar: '+lab(TRAITS,p.weak).toLowerCase(),'Es tu punto débil, así que '+TIP[p.weak]+'.');
   if(isLast&&nextGp)out.push({title:'Próxima parada: '+nextGp,body:'Tu objetivo realista es el top '+Math.max(1,Math.round(Math.max(20,cars)*FRAC[tierOf2(me.team)]))+'. Todo lo que sea mejorarlo sube tu valor.'});
   return out}
@@ -841,7 +1278,7 @@ var $=function(s){return document.querySelector(s)};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var ls={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
-var TABS=['portada','noticias','campeonato','parrilla','piloto','agente','gestion'];
+var TABS=['portada','noticias','campeonato','piloto','agente','gestion'];
 var KIND={cronica:'Crónica',duelo:'Duelo',rueda:'Rueda de prensa',paddock:'Paddock',mercado:'Mercado',campeonato:'Campeonato'};
 var TW=['Calma','Roce','Tenso','Explosivo','Al límite'],CW=['En la cuerda floja','Dudas','Estable','Respaldado','Intocable'];
 var S={db:null,league:null,players:{},seats:{},races:[],press:{},rivs:{},busy:false,loaded:{l:0,p:0,s:0,r:0},canWrite:null,uid:null,tab:'portada',noDb:false,slow:false,
@@ -866,8 +1303,8 @@ function getModel(){
     seatOf[d.uid]={team:+d.team,id:id,role:d.role||'tit',at:d.at||0,n:nn};seatAt[d.team+'-'+nn]=d.uid;(teamSeats[d.team]=teamSeats[d.team]||[]).push(d.uid);seatList.push({id:id,uid:d.uid,team:+d.team,n:nn,role:d.role||'tit',at:d.at||0})});
   var displaced=seatList.map(function(s){return {name:realOf(s.team,s.n),team:s.team,uid:s.uid}}).filter(function(x){return x.name}).sort(function(a,b){return a.team-b.team});
   var aiPool=[];for(var t=0;t<=9;t++)for(var k=1;k<=2;k++)if(!seatAt[t+'-'+k]&&realOf(t,k))aiPool.push({name:realOf(t,k),team:t});
-  var rivList=Object.keys(S.rivs).map(function(id){return Object.assign({},S.rivs[id],{id:id},(+S.rivs[id].sn||1)===sn?{}:{n0:0})});
-  var rp=champReplay(L||{seed:'x'},players,S.races,{press:S.press,rivs:rivList}),st=champStandings(players,S.races);
+  var rivList=Object.keys(S.rivs).map(function(id){return Object.assign({},S.rivs[id],{id:id})}).filter(function(x){return (+x.sn||1)===sn});
+  var rp=champReplay(L||{seed:'x'},players,S.races,{press:S.press,rivs:rivList,seats:seatOf}),st=champStandings(players,S.races);
   S.model={ver:S.ver,sn:sn,L:L,players:players,by:by,seatOf:seatOf,seatAt:seatAt,teamSeats:teamSeats,seatList:seatList,G:G,realOf:realOf,displaced:displaced,aiPool:aiPool,rp:rp,st:st,me:by[S.uid]||null};
   return S.model}
 function canWrite(){return !!S.db&&S.canWrite!==false}
@@ -896,10 +1333,10 @@ var goalOf=function(t,cars){return Math.max(1,Math.round(cars*FRAC[tierOf(t)]))}
 function viewPortada(m){
   var h='',rp=m.rp,last=rp.rounds[rp.rounds.length-1],me=m.me;
   if(!m.L)h+=noLeague();else h+=readOnly();
-  var pq=pendingQ(m);if(pq)h+='<div class="note"><b>La prensa te espera.</b> Tienes '+pq+' '+plural(pq,'pregunta pendiente','preguntas pendientes')+' tras el último GP. <a href="#piloto">Responder</a></div>';
+  var pq=pendingQ(m);if(pq)h+='<div class="note"><b>La prensa te espera.</b> Tienes '+pq+' '+plural(pq,'pregunta pendiente','preguntas pendientes')+' tras el último GP. Si no respondes antes de la próxima carrera, contará como falta. <a href="#piloto">Responder</a></div>';
   h+=agentNote(m);
   if(m.L&&!me&&canWrite())h+='<section class="card empty"><h2>Crea tu piloto</h2><p class="muted">Cuéntanos tu pasado en cuatro pasos y recibirás ofertas de equipos.</p><a class="btn" href="#piloto" data-act="startob" style="display:inline-flex;align-items:center;text-decoration:none">Empezar</a></section>';
-  var th=rp.heat[0];if(th&&th.heat>=70&&m.by[th.a]&&m.by[th.b])h+='<div class="flag'+(th.heat>=85?' red':'')+'">'+(th.heat>=85?'Bandera roja':'Bandera amarilla')+' en el paddock: '+esc(m.by[th.a].name)+' contra '+esc(m.by[th.b].name)+'<span class="num">'+th.heat+'</span></div>';
+  var th=rp.heat[0];if(th&&th.heat>=70&&m.by[th.a]&&m.by[th.b])h+='<div class="flag'+(th.heat>=85?' red':'')+'">'+(th.heat>=85?'Bandera roja':'Bandera amarilla')+' en el paddock: '+esc(m.by[th.a].name)+' contra '+esc(m.by[th.b].name)+'</div>';
   if(last){var main=last.news[0];
     h+='<section class="card hero"><span class="tagline">Última hora · Ronda '+last.n+' · '+esc(last.gp)+'</span><h1 class="h1">'+esc(main?main.title:last.gp)+'</h1>'+(main&&main.body?'<p class="lead">'+esc(main.body)+'</p>':'')
       +'<div class="stack" style="gap:6px">'+last.sp.slice(0,5).map(function(d,i){return towerRow(i+1,col(d.team),d.name,d.team>=0?teamName(d.team):'',d.pts)}).join('')+'</div></section>'}
@@ -908,17 +1345,21 @@ function viewPortada(m){
     h+='<section class="card hero"><span class="tagline">Pretemporada</span><h1 class="h1">'+(n?signed+' de '+n+' '+plural(n,'piloto tiene','pilotos tienen')+' equipo':'Abierta la inscripción')+'</h1><p class="lead">'
       +(n?(un.length?'Faltan por firmar: '+esc(listEs(un))+'.':'Todos tienen asiento. Falta la primera carrera.'):'Entrad uno a uno, rellenad el formulario de piloto y elegid una oferta de equipo.')+'</p></section>'}
   if(m.L)h+=weekCard(m);
-  h+='<div class="grid2 eq"><section class="card"><h4>Rivalidades</h4>'+rivalries(m,3)+'</section><section class="card"><h4>Confianza de los equipos</h4>'+confBars(m,5)+'</section></div>';
+  h+='<section class="card"><h4>Rivalidades</h4>'+duelBars(m,3)+'</section>';
   if(last)h+='<div class="sec"><h2>Más de '+esc(last.gp)+'</h2><a class="lbl" href="#noticias">Ver todas</a></div><div class="newsgrid">'+last.news.slice(1,5).map(newsCard).join('')+'</div>';
   return h}
 var isAi=function(e){return String(e).indexOf('ai:')===0};
 function eName(m,e){return isAi(e)?String(e).slice(3):(m.by[e]?m.by[e].name:'Piloto')}
-function rivalries(m,k){var items=m.rp.heat.filter(function(x){return m.by[x.a]&&(m.by[x.b]||isAi(x.b))}).slice(0,k);
-  if(!items.length)return '<p class="muted">Todavía no hay roces entre pilotos.</p>';
-  return '<div class="meters">'+items.map(function(x){return meter(esc(eName(m,x.a))+' / '+esc(eName(m,x.b)),x.heat,heatCol(x.heat),heatWords(x.heat))}).join('')+'</div>'}
-function confBars(m,k){var items=m.players.filter(function(p){return m.rp.rounds.some(function(r){return r.P.some(function(q){return q.uid===p.uid})})}).map(function(p){return {p:p,v:m.rp.conf[p.uid]}}).sort(function(a,b){return b.v-a.v}).slice(0,k);
-  if(!items.length)return '<p class="muted">Aparecerá tras la primera carrera.</p>';
-  return '<div class="meters">'+items.map(function(x){var s=m.seatOf[x.p.uid];return meter(esc(x.p.name),x.v,x.v>=50?'var(--good)':x.v>=30?'var(--warn)':'var(--bad)',CW[Math.min(4,Math.floor(x.v/20))],s?' · '+esc(teamName(s.team)):'')}).join('')+'</div>'}
+/* Veces que cada uno acabó por delante: el marcador si la rivalidad es declarada; si no, todas las carreras que compartieron. */
+function duelScore(m,a,b){var d=m.rp.riv.filter(function(x){return x.races&&((x.a===a&&x.t===b)||(x.a===b&&x.t===a))}).sort(function(x,y){return (x.closed?1:0)-(y.closed?1:0)||y.at-x.at})[0];
+  if(d)return d.a===a?[d.w,d.l]:[d.l,d.w];var w=0,l=0;
+  m.rp.rounds.forEach(function(r){var A=r.P.filter(function(p){return p.uid===a})[0],B;
+    if(isAi(b)){var row=r.race.rows.filter(function(x){return rowIsAi(x,String(b).slice(3))})[0];B=row&&{pos:row[0],st:row[5]}}else B=r.P.filter(function(p){return p.uid===b})[0];
+    if(!A||!B)return;var o=aheadOf(A,B);if(o>0)w++;else if(o<0)l++});return [w,l]}
+function duelBars(m,k){var items=m.rp.heat.filter(function(x){return m.by[x.a]&&(m.by[x.b]||isAi(x.b))}).slice(0,k);
+  if(!items.length)return '<p class="muted">Todavía no hay rivalidades.</p>';
+  return '<div class="meters">'+items.map(function(x){var z=duelScore(m,x.a,x.b),A=eName(m,x.a),B=eName(m,x.b),t=z[0]+z[1],pc=t?Math.round(z[0]/t*100):50,lead=z[0]>z[1]?1:z[0]<z[1]?2:0,txt=lead?(S.races.length>=seasonLen(m.L)?'Ha ganado ':'Va ganando ')+(lead===1?A:B):'Igualados';
+    return '<div class="duel"><div class="dn"><span'+(lead===1?' class="w"':'')+'>'+esc(A)+'</span><span'+(lead===2?' class="w"':'')+'>'+esc(B)+'</span></div><div class="db" role="img" aria-label="'+esc(A+' contra '+B+'. '+txt)+'"><i class="'+(lead===1?'w':'')+'" style="width:'+pc+'%"></i><i class="'+(lead===2?'w':'')+'" style="width:'+(100-pc)+'%"></i></div><div class="mw">'+esc(txt)+'</div></div>'}).join('')+'</div>'}
 function weekCard(m){var pv=m.rp.pv,w=canWrite()&&m.L;
   var obj=m.players.filter(function(p){return m.seatOf[p.uid]}).map(function(p){var t=m.seatOf[p.uid].team;return '<li>'+dot(t)+'<span>'+esc(p.name)+' <span class="muted">· '+esc(teamName(t))+'</span></span><span class="t">Top '+goalOf(t,pv.cars)+'</span></li>'}).join('');
   return '<section class="card week"><span class="tagline" style="background:var(--accent);color:var(--accent-ink)">Esta semana · Ronda '+pv.n+'</span><div class="top2"><h2>'+esc(gpName(pv.trackId))+'</h2>'
@@ -934,7 +1375,7 @@ function signingCards(m){return Object.keys(S.moves).map(function(k){return S.mo
 var RQ={carismatico:'Será un placer medirme con {B}. Que gane el mejor.',reservado:'Prefiero hablar en pista.',polemico:'{B} se cree intocable. Vamos a ver cuánto le dura.'};
 function rivNews(m){return m.rp.riv.slice().sort(function(a,b){return b.at-a.at}).map(function(x){var A=eName(m,x.a),B=eName(m,x.t),pl=m.by[x.a],per=(pl.p&&pl.p.persona)||'reservado',ai=isAi(x.t);
   var q=ai?null:[{who:A,text:fill(RQ[per]||RQ.reservado,{B:B})}];
-  return newsCard({k:'duelo',hot:true,title:A+' declara la rivalidad a '+B,body:A+' ha señalado a '+B+(ai?' como rival a batir':' como su gran rival')+'. Desde la ronda '+x.starts+', cada duelo entre ambos contará doble.',quotes:q})}).join('')}
+  return newsCard({k:'duelo',hot:true,title:A+' declara la rivalidad a '+B,body:A+' ha señalado a '+B+(ai?' como rival a batir':' como su gran rival')+'. Desde la ronda '+x.starts+', acabar en puestos seguidos contará doble para la rivalidad.',quotes:q})}).join('')}
 function viewNoticias(m){var h='',rs=m.rp.rounds.slice().reverse();
   if(!m.L)return noLeague();
   var rn=rivNews(m);if(rn)h+='<div class="sec"><h2>Rivalidades declaradas</h2></div><div class="newsgrid">'+rn+'</div>';
@@ -956,8 +1397,7 @@ function viewCampeonato(m){var h='',st=m.st,rp=m.rp;
   var rowsC=st.teams.map(function(t,i){return '<tr><td class="n">'+(i+1)+'</td><td>'+dot(t.team)+esc(t.name)+'</td><td class="n">'+t.pts+'</td></tr>'}).join('');
   h+='<div class="grid2 eq"><section class="card"><h4>Pilotos</h4><div class="tw"><table class="compact"><thead><tr><th class="n">#</th><th>Piloto</th><th>Equipo</th><th class="n">V</th><th class="n">Pts</th></tr></thead><tbody>'+(rowsD||'<tr><td colspan="5" class="muted">Sin datos todavía.</td></tr>')+'</tbody></table></div></section>'
     +'<section class="card"><h4>Constructores</h4><div class="tw"><table class="compact"><thead><tr><th class="n">#</th><th>Equipo</th><th class="n">Pts</th></tr></thead><tbody>'+(rowsC||'<tr><td colspan="3" class="muted">Sin datos todavía.</td></tr>')+'</tbody></table></div></section></div>';
-  h+='<div class="grid2 eq"><section class="card"><h4>Rivalidades</h4>'+rivalries(m,6)+'</section><section class="card"><h4>Confianza de los equipos</h4>'+confBars(m,12)+'</section></div>';
-  h+=statusCard(m);
+  h+='<div class="grid2 eq"><section class="card"><h4>Rivalidades</h4>'+duelBars(m,6)+'</section>'+statusCard(m)+'</div>';
   var rr=rp.rounds.slice().reverse().map(function(r){var w=r.race.rows.filter(function(x){return x[0]===1&&x[5]==='F'})[0],bp=r.P.filter(function(p){return p.st==='F'})[0],by=m.by;
     var wn=w?((r.race.map[w[8]]&&by[r.race.map[w[8]]])?by[r.race.map[w[8]]].name:nice(w[1])):'—';
     return '<tr><td class="n">'+r.n+'</td><td>'+esc(trackName(r.race.trackId))+'</td><td>'+esc(wn)+'</td><td>'+(bp?esc(by[bp.uid].name)+' <span class="muted">P'+bp.pos+'</span>':'—')+'</td></tr>'}).join('');
@@ -966,22 +1406,15 @@ function viewCampeonato(m){var h='',st=m.st,rp=m.rp;
   return h}
 
 function goodCol(v){return v>=50?'var(--good)':v>=30?'var(--warn)':'var(--bad)'}
-function statusCard(m){var ps=m.players.filter(function(p){return m.rp.rounds.some(function(r){return r.P.some(function(q){return q.uid===p.uid})})});if(!ps.length)return '';
-  var rows=ps.map(function(p){var M=m.rp.M[p.uid];return '<tr'+(p.uid===S.uid?' class="me"':'')+'><td>'+esc(p.name)+'</td><td class="n" style="color:'+heatCol(M.t)+'">'+M.t+'</td><td class="n" style="color:'+goodCol(M.m)+'">'+M.m+'</td><td class="n" style="color:'+goodCol(M.c)+'">'+M.c+'</td><td class="n">'+M.f+'</td></tr>'}).join('');
-  return '<section class="card"><h4>Estado de los pilotos</h4><div class="tw"><table class="compact"><thead><tr><th>Piloto</th><th class="n">Tens.</th><th class="n">Moral</th><th class="n">Conf.</th><th class="n">Fama</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>'}
-
-/* ---- parrilla ---- */
-function pinfo(p){return [p.nat,lab(STYLES,(p.p||{}).style).split(':')[0]].filter(Boolean).join(' · ')}
-function viewParrilla(m){var h='';if(!m.L)return noLeague();
-  var ids=[0,1,2,3,4,5,6,7,8,9].sort(function(a,b){return TI[a].tier-TI[b].tier||teamName(a).localeCompare(teamName(b),'es')});
-  h+='<p class="muted" style="margin-bottom:12px">Parrilla real de '+esc(m.L.season)+'. Cada jugador que firma se queda con el asiento de un piloto real.</p>';
-  h+='<div class="tcards">'+ids.map(function(t){var seats=[1,2].map(function(n){var u=m.seatAt[t+'-'+n],p=u&&m.by[u],real=m.realOf(t,n);
-    return p?'<div class="seat"><b>'+esc(p.name)+' <span class="num muted">#'+esc(p.num)+'</span></b><small>'+esc(pinfo(p))+' · jugador · asiento de '+esc(real)+'</small></div>':'<div class="seat free"><b>'+esc(real)+'</b><small>Piloto real</small></div>'}).join('');
-    return '<section class="card tcard"><div class="th"><i style="--c:'+col(t)+'"></i><h3>'+esc(teamName(t))+'</h3>'+chip('Presión '+TIER_PRES[tierOf(t)].toLowerCase())+'</div>'+seats+'</section>'}).join('')+'</div>';
-  h+='<section class="card"><h4>Fuera de la parrilla</h4>'+(m.displaced.length?'<ul class="objl">'+m.displaced.map(function(x){return '<li><i class="dot" style="--c:'+col(x.team)+'"></i><span>'+esc(x.name)+' <span class="muted">· cede su asiento en '+esc(teamName(x.team))+' a '+esc(m.by[x.uid]?m.by[x.uid].name:'un jugador')+'</span></span><span></span></li>'}).join('')+'</ul>':'<p class="muted">Todavía no ha salido ningún piloto real.</p>')+'</section>';
-  var free=m.players.filter(function(p){return !m.seatOf[p.uid]});
-  h+='<section class="card"><h4>Sin equipo</h4>'+(free.length?'<ul class="objl">'+free.map(function(p){return '<li><i class="dot"></i><span>'+esc(p.name)+' <span class="muted">· '+esc(pinfo(p))+'</span></span><span></span></li>'}).join('')+'</ul>':'<p class="muted">'+(m.players.length?'Todos los pilotos tienen asiento.':'Todavía no se ha apuntado nadie.')+'</p>')+'</section>';
-  return h}
+/* Solo tu piloto y tu compañero. Si el compañero es un piloto real, no tiene medidores. */
+function statusCard(m){var me=m.me,s=me&&m.seatOf[me.uid],h='<section class="card"><h4>Estado de los pilotos</h4>';
+  if(!me)return h+'<p class="muted">Crea tu piloto para ver su estado y el de tu compañero.</p></section>';
+  var row=function(p){var M=m.rp.M[p.uid];return '<tr'+(p.uid===S.uid?' class="me"':'')+'><td>'+esc(p.name)+'</td><td class="n" style="color:'+heatCol(M.t)+'">'+M.t+'</td><td class="n" style="color:'+goodCol(M.m)+'">'+M.m+'</td><td class="n" style="color:'+goodCol(M.c)+'">'+M.c+'</td><td class="n">'+M.f+'</td></tr>'};
+  var rows=row(me),note='';
+  if(s){var n=s.n===1?2:1,u=m.seatAt[s.team+'-'+n];if(u&&m.by[u])rows+=row(m.by[u]);
+    else note='<p class="muted" style="margin-top:10px">Tu compañero, '+esc(m.realOf(s.team,n))+', no es un jugador y no tiene medidores.</p>'}
+  else note='<p class="muted" style="margin-top:10px">Ahora mismo no tienes equipo ni compañero.</p>';
+  return h+'<div class="tw"><table class="compact"><thead><tr><th>Piloto</th><th class="n">Tens.</th><th class="n">Moral</th><th class="n">Conf.</th><th class="n">Fama</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+note+'</section>'}
 
 /* ---- mi piloto ---- */
 function radios(name,list,val){return '<div class="pick">'+list.map(function(o){return '<label><input type="radio" name="ob-'+name+'" id="ob-'+name+'-'+o[0]+'" value="'+esc(o[0])+'" data-ob="'+name+'"'+(val===o[0]?' checked':'')+'><span>'+esc(o[1])+'</span></label>'}).join('')+'</div>'}
@@ -1013,6 +1446,9 @@ function myCard(m,me){var p=me.p||{},s=m.seatOf[me.uid];
    +(me.bio?'<p>«'+esc(me.bio)+'»</p>':'')
    +'<details><summary class="lbl" style="cursor:pointer">Editar nombre, número y lema</summary><form id="edit-form" autocomplete="off" style="margin-top:12px"><div class="row2"><label class="fld"><span>Nombre</span><input id="ed-name" type="text" maxlength="24" value="'+esc(me.name)+'"></label><label class="fld"><span>Número</span><input id="ed-num" type="number" inputmode="numeric" min="1" max="99" value="'+esc(me.num)+'"></label></div>'
    +'<label class="fld"><span>Lema</span><input id="ed-bio" type="text" maxlength="140" value="'+esc(me.bio)+'"></label><div class="btns"><button class="btn sm" type="submit"'+(canWrite()?'':' disabled')+'>Guardar</button></div></form></details></section>'}
+/* Papel actual: el firmado, salvo que lo haya perdido por resultados. */
+function roleNow(m,uid){var s=m.seatOf[uid],R=m.rp.role[uid];if(!s)return null;return R&&R.team===s.team&&R.signed===s.role?R:{cur:s.role,signed:s.role,bad:0,good:0}}
+function roleInfo(m,uid){var R=roleNow(m,uid),t=ROLES[R.cur]||ROLES.tit;return esc(t)+(R.cur!==R.signed?' <span class="muted">(firmaste como '+esc(ROLES[R.signed].toLowerCase())+'; '+R.good+' de '+ROLE_RUN+' carreras para recuperarlo)</span>':'')+(R.fired?' <span class="muted">(despido: tendrás que cambiar de equipo cuando se abra el mercado)</span>':R.ult?' <span class="muted">(ultimátum: cumplido en '+R.ult.ok+' de '+R.ult.n+'; necesitas '+ULT_OK+' de '+ULT_RUN+')</span>':'')+(R.bad?' <span class="muted">('+R.bad+' de '+ROLE_RUN+' sin cumplir)</span>':'')}
 function seatName(m,t,n){var u=m.seatAt[t+'-'+n];return u&&m.by[u]?m.by[u].name:m.realOf(t,n)}
 function offerCard(m,o,me){var t=offerText(o,me.p||{}),tn=teamName(o.team),fs=[1,2].filter(function(n){return !m.seatAt[o.team+'-'+n]}),free=fs.length;
   var btns=fs.map(function(n){var mate=seatName(m,o.team,n===1?2:1);
@@ -1047,12 +1483,13 @@ function pressCard(m,me){var rounds=m.rp.rounds,last=rounds[rounds.length-1],per
   if(!mp)h+='<p class="muted">No corriste el '+esc(last.gp)+'. La prensa te preguntará tras tu próxima carrera.</p>';
   else{var pend=mp.q.filter(function(q){return q.ans===undefined}).length;
     h+='<p class="lbl" style="margin-bottom:10px">Tras el '+esc(last.gp)+(pend?' · '+pend+' '+plural(pend,'pendiente','pendientes'):' · todo respondido')+'</p>'+mp.q.map(function(q,k){return qBlock(q,persona,last.race.id,k)}).join('')
-     +(pend?'<p class="muted">Lo que digas afecta a tu tensión, la moral del equipo, la confianza y tu fama.</p>':'')}
+     +(pend?'<p class="muted">Lo que digas afecta a tu tensión, la moral del equipo, la confianza y tu fama. <b>Responde antes de la próxima carrera:</b> cada pregunta sin contestar resta '+MISS_C+' de confianza y '+MISS_M+' de moral, y no contestar ninguna es faltar al corralito.</p>':'')}
   var old=[];rounds.slice(0,-1).forEach(function(r){var p=r.P.filter(function(x){return x.uid===me.uid})[0];if(p)p.q.forEach(function(q){if(q.ans!==undefined)old.push({gp:r.gp,q:q.opts[q.ans].quote})})});
   if(old.length)h+='<details style="margin-top:12px"><summary class="lbl" style="cursor:pointer">Ruedas de prensa anteriores</summary><ul class="facts">'+old.slice(-8).reverse().map(function(x){return '<li><b>'+esc(x.gp)+':</b> «'+esc(x.q)+'»</li>'}).join('')+'</ul></details>';
   return h+'</section>'}
-function rivCard(m,me){var rp=m.rp,mine=rp.riv.filter(function(x){return x.a===me.uid}),inb=rp.riv.filter(function(x){return x.t===me.uid}),h='<section class="card"><h4>Rivalidades</h4>';
-  if(!mine.length&&!inb.length)h+='<p class="muted">Declara una rivalidad contra otro jugador o un piloto de la parrilla. Cada duelo contará doble y la prensa te preguntará por ella.</p>';
+function rivCard(m,me){var rp=m.rp,over=S.races.length>=seasonLen(m.L),open=rp.riv.filter(function(x){return !x.closed}),done=rp.riv.filter(function(x){return x.closed&&x.races&&(x.a===me.uid||x.t===me.uid)}),mine=open.filter(function(x){return x.a===me.uid}),inb=open.filter(function(x){return x.t===me.uid}),h='<section class="card"><h4>Rivalidades</h4>';
+  if(over)h+='<p class="muted">La temporada ha terminado y las rivalidades declaradas se han cerrado. Podrás declarar otras cuando empiece la siguiente.</p>';
+  else if(!mine.length&&!inb.length)h+='<p class="muted">Declara una rivalidad contra otro jugador o un piloto de la parrilla. Subirá según quién acabe por delante y lo que digas a la prensa. Acabar en puestos seguidos cuenta doble. Se cierra al acabar la temporada.</p>';
   h+=mine.map(function(x){var arm=S.delArm==='rv:'+x.id,nm=eName(m,x.t),gone=isAi(x.t)&&!m.aiPool.some(function(p){return p.name===nm});
     return '<div class="rvrow">'+(x.active?meter(esc(nm),x.heat,heatCol(x.heat),heatWords(x.heat),' · Marcador '+x.w+'–'+x.l):'<div class="mh"><span class="lbl">'+esc(nm)+'</span></div><p class="muted">Empieza en la ronda '+x.starts+'.</p>')
      +(gone?'<p class="muted">Este piloto ya no está en la parrilla.</p>':'')+'<div class="btns"><button class="btn sm '+(arm?'danger':'ghost')+'" type="button" data-act="rivend" data-id="'+esc(x.id)+'"'+(canWrite()?'':' disabled')+'>'+(arm?'Confirmar':'Terminar rivalidad')+'</button></div></div>'}).join('');
@@ -1064,9 +1501,10 @@ function rivCard(m,me){var rp=m.rp,mine=rp.riv.filter(function(x){return x.a===m
   var pl=m.players.filter(function(p){return p.uid!==me.uid&&!taken[p.uid]}),ai=m.aiPool.filter(function(p){return !taken['ai:'+p.name]});
   var opt='<option value="">Elige a tu rival…</option>'+(pl.length?'<optgroup label="Jugadores">'+pl.map(function(p){return '<option value="'+esc(p.uid)+'">'+esc(p.name)+'</option>'}).join('')+'</optgroup>':'')
    +(ai.length?'<optgroup label="Pilotos de la parrilla">'+ai.map(function(p){return '<option value="ai:'+esc(p.name)+'">'+esc(p.name)+' · '+esc(teamName(p.team))+'</option>'}).join('')+'</optgroup>':'');
-  h+='<div class="rvnew"><label class="fld"><span>Nueva rivalidad ('+mine.length+' de 3)</span><select id="rv-target"'+(mine.length>=3||!canWrite()?' disabled':'')+'>'+opt+'</select></label><div class="btns"><button class="btn" type="button" data-act="rivnew"'+(mine.length>=3||!canWrite()?' disabled':'')+'>Declarar rivalidad</button></div></div>';
-  var nat=rp.heat.filter(function(x){return (x.a===me.uid||x.b===me.uid)&&x.heat>=30&&!rp.riv.some(function(y){return (y.a===x.a&&y.t===x.b)||(y.a===x.b&&y.t===x.a)})}).slice(0,3);
+  if(!over)h+='<div class="rvnew"><label class="fld"><span>Nueva rivalidad ('+mine.length+' de 3)</span><select id="rv-target"'+(mine.length>=3||!canWrite()?' disabled':'')+'>'+opt+'</select></label><div class="btns"><button class="btn" type="button" data-act="rivnew"'+(mine.length>=3||!canWrite()?' disabled':'')+'>Declarar rivalidad</button></div></div>';
+  var nat=rp.heat.filter(function(x){return (x.a===me.uid||x.b===me.uid)&&x.heat>=30&&!open.some(function(y){return (y.a===x.a&&y.t===x.b)||(y.a===x.b&&y.t===x.a)})}).slice(0,3);
   if(nat.length)h+='<h4 style="margin-top:14px">Roces en pista</h4><div class="meters">'+nat.map(function(x){var o=x.a===me.uid?x.b:x.a;return meter(esc(eName(m,o)),x.heat,heatCol(x.heat),heatWords(x.heat))}).join('')+'</div>';
+  if(done.length)h+='<h4 style="margin-top:14px">Rivalidades terminadas</h4><ul class="facts">'+done.map(function(x){var out=x.a===me.uid,o=eName(m,out?x.t:x.a),a=out?x.w:x.l,b=out?x.l:x.w;return '<li><b>'+esc(o)+':</b> '+(a>b?'ganada':a<b?'perdida':'en tablas')+', '+a+'–'+b+'</li>'}).join('')+'</ul>';
   return h+'</section>'}
 function viewPiloto(m){var me=m.me,h='';
   if(!m.L)return noLeague();
@@ -1077,10 +1515,10 @@ function viewPiloto(m){var me=m.me,h='';
     return '<div class="note"><b>Bienvenido al campeonato.</b> Responde unas preguntas sobre el pasado de tu piloto y los equipos te harán ofertas. <a href="#portada" data-act="spectate">Prefiero solo mirar</a></div>'+obView()}
   var seat=m.seatOf[me.uid];h+=myCard(m,me);
   if(seat||myRounds(m,me.uid).length)h+=panelCard(m,me)+pressCard(m,me)+rivCard(m,me);
-  if(seat){var t=TI[seat.team];
-    h+='<section class="card offer"><div class="th"><i style="--c:'+col(seat.team)+'"></i><h3>'+esc(teamName(seat.team))+'</h3>'+chip('Contrato firmado')+'</div><div class="bd"><dl class="terms"><dt>Asiento</dt><dd>'+esc(m.realOf(seat.team,seat.n))+' <span class="muted">(deja la parrilla)</span></dd><dt>Compañero</dt><dd>'+esc(seatName(m,seat.team,seat.n===1?2:1))+'</dd><dt>Rol</dt><dd>'+esc(ROLES[seat.role]||ROLES.tit)+'</dd><dt>Objetivo</dt><dd>'+esc(TIER_OBJ[t.tier])+'</dd><dt>Presión</dt><dd>'+esc(TIER_PRES[t.tier])+'</dd></dl>'
-     +'<p class="muted">Elige este equipo en la sala del juego para que los resultados cuadren.</p><div class="btns"><button class="btn ghost" type="button" data-act="unsign"'+(canWrite()?'':' disabled')+'>'+(S.delArm==='unsign'?'Confirmar: rescindir contrato':'Rescindir contrato')+'</button></div></div></section>'}
-  else{var offers=(me.offers||[]).filter(function(o){return o&&TI[o.team]&&TI[o.team].tier>1});
+  if(seat){var t=TI[seat.team],mw=winOf(m);
+    h+='<section class="card offer"><div class="th"><i style="--c:'+col(seat.team)+'"></i><h3>'+esc(teamName(seat.team))+'</h3>'+chip('Contrato firmado')+'</div><div class="bd"><dl class="terms"><dt>Asiento</dt><dd>'+esc(m.realOf(seat.team,seat.n))+' <span class="muted">(deja la parrilla)</span></dd><dt>Compañero</dt><dd>'+esc(seatName(m,seat.team,seat.n===1?2:1))+'</dd><dt>Rol</dt><dd>'+roleInfo(m,me.uid)+'</dd><dt>Objetivo</dt><dd>'+esc(TIER_OBJ[t.tier])+'</dd><dt>Presión</dt><dd>'+esc(TIER_PRES[t.tier])+'</dd></dl>'
+     +'<p class="muted">Tres carreras seguidas sin cumplir el objetivo te bajan de papel; si ya no se puede bajar más, llega un ultimátum y, si no lo superas, el despido. Cuanto más importante es tu papel, más confianza pierdes al fallar.</p><p class="muted">Elige este equipo en la sala del juego para que los resultados cuadren.</p><div class="btns"><button class="btn ghost" type="button" data-act="unsign"'+(canWrite()&&mw.open?'':' disabled')+'>'+(S.delArm==='unsign'?'Confirmar: rescindir contrato':'Rescindir contrato')+'</button></div>'+(mw.open?'':'<p class="muted">Solo puedes rescindir con el mercado abierto. Se abre tras la ronda '+mw.opensAt+'.</p>')+'</div></section>'}
+  else{var offers=(me.offers||[]).filter(function(o){return o&&TI[o.team]&&TI[o.team].tier>1&&o.team!==me.fired});
     h+='<div class="sec"><h2>Tus ofertas</h2></div>'+'<p class="muted">Los equipos grandes no fichan a recién llegados. Si rindes bien, tu representante te abrirá esa puerta.</p>'+(offers.length?'<div class="offers">'+offers.map(function(o){return offerCard(m,o,me)}).join('')+'</div>':'<div class="note">No hay ofertas ahora mismo.</div>')
      +'<div class="btns"><button class="btn ghost" type="button" data-act="renew"'+(canWrite()?'':' disabled')+'>Pedir otras ofertas</button></div>'}
   return h}
@@ -1103,35 +1541,36 @@ function playMeet(m,d){return meetingPlay(d,m.L.seed,meetInfo(m,d.team))}
 function agentUnread(m){var me=m.me;if(!me||!m.L)return false;var n=m.rp.rounds.length;return n>0&&myRounds(m,me.uid).length>0&&ls.get('rpl-ag-'+m.sn)!==String(n)}
 function agentNote(m){var me=m.me;if(!me||!m.L||!m.rp.rounds.length)return '';var w=winOf(m),ag=agentOf(m.L,me.uid);
   if(w.open&&!S.moves[moveId(m,me.uid,w)])return '<div class="note warn"><b>Mercado abierto ('+w.name+').</b> '+esc(ag.name)+' espera tu decisión. <a href="#agente">Hablar con tu representante</a></div>';
+  if(firedNow(m,me.uid))return '<div class="note warn"><b>Tu equipo te ha despedido.</b> Tendrás que fichar por otro cuando se abra el mercado, tras la ronda '+(w.open?w.N:w.opensAt)+'. <a href="#agente">Hablar con tu representante</a></div>';
   return agentUnread(m)?'<div class="note"><b>'+esc(ag.name)+' tiene novedades para ti.</b> <a href="#agente">Hablar con tu representante</a></div>':''}
 function msg(title,body,hot){return '<div class="agm'+(hot?' hot':'')+'"><b>'+esc(title)+'</b><p>'+esc(body)+'</p></div>'}
 function meetCard(m,me,d){var r=playMeet(m,d),w=canWrite()?'':' disabled',T=TI[d.team],h='<section class="card offer" id="reunion"><div class="th"><i style="--c:'+col(d.team)+'"></i><h3>Reunión con '+esc(teamName(d.team))+'</h3>'+chip(r.done?'Terminada':'Pregunta '+(r.step+1)+' de '+MSTEPS)+'</div><div class="bd">';
   if(!r.done)h+='<div class="agm"><b>'+esc(agentOf(m.L,me.uid).name)+' te susurra</b><p>'+esc(IMGTIP[T.img])+'</p></div>';
   h+='<div class="chat">'+r.log.map(function(x){return '<div class="bub">'+esc(x.q)+'</div><div class="bub me">'+esc(x.a)+'</div><div class="react '+x.kind+'">'+esc(x.re)+'</div>'}).join('')
    +(r.next?'<div class="bub">'+esc(r.next.q)+'</div>':'')+'</div>';
-  h+=meter('Sintonía',r.score,goodCol(r.score),r.score>=68?'Os entendéis de maravilla':r.score>=55?'Buen ambiente':r.score>=42?'Tienen dudas':'La cosa no cuaja');
   if(r.next)h+='<div class="qopts">'+r.next.o.map(function(o,i){return '<button class="qopt" type="button" data-act="meetans" data-id="'+esc(d.id)+'" data-step="'+r.step+'" data-idx="'+i+'"'+w+'>'+esc(o)+'</button>'}).join('')+'</div>';
   else{h+=r.res.ok?msg(r.res.firm?'Hay oferta en firme':'Oferta con dudas',teamName(d.team)+' te ofrece un puesto de '+ROLES[r.res.role].toLowerCase()+' por '+money(r.res.pay)+' al año.'+(r.res.firm?'':' No están convencidos del todo, por eso el papel es menor.'),true):msg('No habrá oferta','No les has convencido. Toca buscar en otra puerta.');
     h+='<div class="btns"><button class="btn ghost" type="button" data-act="meetclose">Cerrar reunión</button></div>'}
   return h+'</div></section>'}
 function money(v){return String(v).replace('.',',')+' M€'}
 function marketCard(m,me){var w=winOf(m),n=m.rp.rounds.length,seat=m.seatOf[me.uid],mv=S.moves[moveId(m,me.uid,w)],dis=canWrite()?'':' disabled',conf=(m.rp.M[me.uid]||{c:55}).c;
-  var h='<section class="card"><h4>Mercado · '+w.name+'</h4>';
+  var fd=firedNow(m,me.uid),h='<section class="card"><h4>Mercado · '+w.name+'</h4>'+(fd?msg('Tu equipo te ha despedido',w.open&&!mv?'No puedes quedarte: tienes que fichar por otro equipo antes de que se cierre el mercado, o perderás el asiento.':'Tendrás que fichar por otro equipo cuando se vuelva a abrir el mercado.',true):'');
   if(mv)return h+msg(mv.stay?'Decisión tomada: te quedas':'Decisión tomada: firmas con '+teamName(mv.to),w.per==='mid'?'Volveremos a escuchar ofertas en la segunda mitad de la temporada.':'Todo listo para la próxima temporada. Se inicia desde Gestión.')+'</section>';
-  if(w.open)h+=msg('El mercado está abierto',w.per==='mid'?'Tienes hasta que se corra la ronda '+w.close+' para decidir. Puedes cambiar de equipo o quedarte.':'La temporada ha terminado. Decide dónde correrás la próxima antes de iniciarla en Gestión.',true);
+  if(w.open)h+=msg('El mercado está abierto',w.per==='mid'?'Tienes hasta que se corra la ronda '+w.close+' para decidir.'+(fd?'':' Puedes cambiar de equipo o quedarte.'):'La temporada ha terminado. Decide dónde correrás la próxima antes de iniciarla en Gestión.',true);
   else{var left=w.opensAt-n;h+='<p class="muted">Podrás cambiar de equipo tras la ronda '+w.opensAt+' ('+left+' '+plural(left,'carrera','carreras')+'). Mientras tanto, puedes reunirte con quien se interese por ti.</p>'}
   var off=myMeets(m,me.uid,w).map(function(d){return {d:d,r:playMeet(m,d)}}).filter(function(x){return x.r.done&&x.r.res.ok&&(!seat||seat.team!==x.d.team)});
   if(off.length)h+='<h4 style="margin-top:16px">Ofertas sobre la mesa</h4>';
   h+=off.map(function(x){var t=x.d.team,s=targetSeat(m,t),k='mv:'+t,arm=S.delArm===k;
     return '<div class="rvrow"><h3>'+dot(t)+esc(teamName(t))+'</h3><dl class="terms"><dt>Rol</dt><dd>'+esc(ROLES[x.r.res.role])+'</dd><dt>Sueldo</dt><dd>'+money(x.r.res.pay)+' al año</dd><dt>Objetivo</dt><dd>'+esc(TIER_OBJ[TI[t].tier])+'</dd><dt>Presión</dt><dd>'+esc(TIER_PRES[TI[t].tier])+'</dd>'
-     +(s?'<dt>Asiento</dt><dd>El de '+esc(s.name)+'</dd><dt>Compañero</dt><dd>'+esc(s.mate)+'</dd>':'')+'</dl>'+msg('Mi consejo',agentVerdict(t,x.r.res,seat?seat.team:-1,conf,me.p||{}))
+     +(s?'<dt>Asiento</dt><dd>El de '+esc(s.name)+'</dd><dt>Compañero</dt><dd>'+esc(s.mate)+'</dd>':'')+'</dl>'+msg('Mi consejo',agentVerdict(t,x.r.res,seat?seat.team:-1,fd?0:conf,me.p||{}))
      +(!s?'<p class="muted">Ya no les queda ningún asiento libre.</p>':w.open?'<div class="btns"><button class="btn'+(arm?' danger':'')+'" type="button" data-act="move" data-team="'+t+'"'+dis+'>'+(arm?'Confirmar el fichaje':'Firmar con '+esc(teamName(t)))+'</button></div>':'<p class="muted">Podrás firmar cuando se abra el mercado.</p>')+'</div>'}).join('');
-  if(w.open&&seat){var a2=S.delArm==='stay';h+='<div class="rvrow"><p>'+(off.length?'¿Prefieres seguir donde estás?':'No hay ofertas cerradas. Puedes reunirte con equipos interesados o confirmar que sigues.')+'</p><div class="btns"><button class="btn '+(a2?'danger':'ghost')+'" type="button" data-act="stay"'+dis+'>'+(a2?'Confirmar: me quedo':'Me quedo en '+esc(teamName(seat.team)))+'</button></div></div>'}
+  if(w.open&&seat&&fd){var a3=S.delArm==='unsign';h+='<div class="rvrow"><p>'+(off.length?'¿No te convencen?':'¿Nadie cierra una oferta contigo?')+' Puedes dejar el equipo ya y elegir entre ofertas de equipos medianos y pequeños, sin reunión.</p><div class="btns"><button class="btn '+(a3?'danger':'ghost')+'" type="button" data-act="unsign"'+dis+'>'+(a3?'Confirmar: dejar el equipo':'Ver ofertas de última hora')+'</button></div></div>'}
+  else if(w.open&&seat){var a2=S.delArm==='stay';h+='<div class="rvrow"><p>'+(off.length?'¿Prefieres seguir donde estás?':'No hay ofertas cerradas. Puedes reunirte con equipos interesados o confirmar que sigues.')+'</p><div class="btns"><button class="btn '+(a2?'danger':'ghost')+'" type="button" data-act="stay"'+dis+'>'+(a2?'Confirmar: me quedo':'Me quedo en '+esc(teamName(seat.team)))+'</button></div></div>'}
   return h+'</section>'}
 function interestCard(m,me){var mk=mkOf(m,me.uid),w=winOf(m),dis=canWrite()?'':' disabled',decided=!!S.moves[moveId(m,me.uid,w)],used=myMeets(m,me.uid,w).length,seat=m.seatOf[me.uid];
   var h='<section class="card"><h4>Equipos que preguntan por ti</h4>';
   if(!mk.races)return h+'<p class="muted">Corre tu primera carrera y empezaré a mover contactos.</p></section>';
-  var ls2=Object.keys(mk.I).map(Number).filter(function(t){return (!seat||seat.team!==t)&&(mk.I[t]>=INT_WATCH||S.meets[meetId(m,me.uid,w,t)])}).sort(function(a,b){return mk.I[b]-mk.I[a]});
+  var ls2=Object.keys(mk.I).map(Number).filter(function(t){return (!seat||seat.team!==t)&&t!==me.fired&&(mk.I[t]>=INT_WATCH||S.meets[meetId(m,me.uid,w,t)])}).sort(function(a,b){return mk.I[b]-mk.I[a]});
   if(!ls2.length)return h+'<p class="muted">Ahora mismo nadie llama. Un par de buenas carreras lo cambian todo.</p></section>';
   h+='<p class="muted">Con '+INT_MEET+' de interés puedo organizar una reunión. Llevas '+used+' de '+MAX_MEET+' en esta mitad de temporada.</p>';
   h+=ls2.map(function(t){var d=S.meets[meetId(m,me.uid,w,t)],s=targetSeat(m,t),v=mk.I[t],b='',note='';
@@ -1178,10 +1617,15 @@ function manForm(m){if(!S.man)S.man=manNew(m);var M=S.man,E=manEntries(m),w=canW
   return '<section class="card" id="man-card"><h4>'+(M.edit?'Editar carrera':'Añadir resultado')+'</h4><form id="manual" autocomplete="off"><label class="fld"><span>Circuito</span><select id="m-track" data-mg="track"'+w+'>'+tracksOptions(+M.track)+'</select></label>'
    +'<p class="muted">Escribe la llegada de cada piloto. A quien no acabe, cámbiale el estado: no necesita posición. Los puntos se calculan solos, pero puedes cambiarlos. La salida es opcional.</p>'
    +(!M.edit&&free.length?'<div class="note">Sin equipo y fuera de la parrilla: '+esc(listEs(free.map(function(p){return p.name})))+'.</div>':'')
+   +(function(){var lr=m.rp.rounds[m.rp.rounds.length-1];if(M.edit||!lr||!lr.race.pr)return '';var pn=lr.P.filter(function(p){return p.q.some(function(q){return q.ans===undefined})}).map(function(p){return m.by[p.uid].name});
+     return pn.length?'<div class="note warn"><b>Faltan por responder a la prensa: '+esc(listEs(pn))+'.</b> Si guardas otra carrera ahora, contará como falta al corralito.</div>':''})()
+   +(function(){var fl=M.edit?[]:firedLeaving(m);return fl.length?'<div class="note warn"><b>Con despido y sin equipo nuevo: '+esc(listEs(fl.map(function(p){return p.name})))+'.</b> El mercado se cierra al guardar esta carrera y perderá su asiento quien no haya fichado.</div>':''})()
    +'<div class="mlist">'+rows+'</div>'
    +'<label class="fld"><span>Vuelta rápida (opcional)</span><select data-mg="fl"'+w+'>'+opts(E,M.fl,'Sin indicar')+'</select></label>'
-   +(ps.length>1?'<fieldset><legend>Toques entre jugadores (opcional)</legend><p class="muted">Suben la rivalidad entre los dos.</p>'+M.coll.map(function(c,i){return '<div class="row2"><select data-mg="c'+i+'0" aria-label="Toque '+(i+1)+', primer piloto"'+w+'>'+opts(ps,c[0],'Nadie')+'</select><select data-mg="c'+i+'1" aria-label="Toque '+(i+1)+', segundo piloto"'+w+'>'+opts(ps,c[1],'Nadie')+'</select></div>'}).join('')+'</fieldset>':'')
+   +(ps.length>1?'<fieldset><legend>Toques entre jugadores (opcional)</legend><p class="muted">No cambian la rivalidad ni la tensión: solo hacen que la prensa pregunte por ellos.</p>'+M.coll.map(function(c,i){return '<div class="row2"><select data-mg="c'+i+'0" aria-label="Toque '+(i+1)+', primer piloto"'+w+'>'+opts(ps,c[0],'Nadie')+'</select><select data-mg="c'+i+'1" aria-label="Toque '+(i+1)+', segundo piloto"'+w+'>'+opts(ps,c[1],'Nadie')+'</select></div>'}).join('')+'</fieldset>':'')
    +'<div class="btns"><button class="btn" type="submit"'+w+'>'+(M.edit?'Guardar cambios':'Guardar carrera')+'</button><button class="btn ghost" type="button" data-act="manclear">'+(M.edit?'Cancelar edición':'Vaciar')+'</button></div></form></section>'}
+/* Despedidos que se quedan sin asiento al guardar la próxima carrera, porque cierra el mercado. */
+function firedLeaving(m){return marketWindow(m.L,m.rp.rounds.length+1).open?[]:firedPending(m)}
 function manSet(t){if(!S.man)return;
   if(t.dataset.man){var v=manVal(t.dataset.man);v[t.dataset.f]=t.value;
     if(t.dataset.f==='pos'||t.dataset.f==='st'){var e=document.querySelector('[data-man="'+t.dataset.man+'"][data-f="pts"]');if(e)e.placeholder=manAuto(v)}}
@@ -1201,32 +1645,86 @@ function manBuild(m){var M=S.man,E=manEntries(m),fin=[],out=[],miss=[],gr={},num
   var ci={},map={},rows=fin.concat(out).map(function(x,i){var c=100+i;ci[x.e.k]=c;if(x.e.uid)map[c]=x.e.uid;return [i+1,x.e.name,x.e.team,x.grid,x.pts===null?computePts(i+1,x.st):x.pts,x.st,0,x.e.uid?1:0,c]});
   var ev={};if(M.fl&&ci[M.fl]!==undefined)ev.fl=[ci[M.fl]];
   var cl=M.coll.filter(function(c){return c[0]&&c[1]&&c[0]!==c[1]&&ci[c[0]]!==undefined&&ci[c[1]]!==undefined}).map(function(c){return [ci[c[0]],ci[c[1]]]});if(cl.length)ev.coll=cl;
+  var roles={};if(M.edit)roles=M.edit.roles;else E.forEach(function(e){if(e.uid)roles[e.uid]=m.seatOf[e.uid].role});
   var id=M.edit?M.edit.id:'m_'+Date.now().toString(36);
-  return {id:id,sid:'',at:M.edit?M.edit.at:Date.now(),sn:M.edit?M.edit.sn:m.sn,trackId:+M.track,laps:0,src:'manual',stype:15,clsj:JSON.stringify(rows),evj:JSON.stringify(ev),map:map}}
+  return {id:id,sid:'',at:M.edit?M.edit.at:Date.now(),sn:M.edit?M.edit.sn:m.sn,trackId:+M.track,laps:0,src:'manual',stype:15,clsj:JSON.stringify(rows),evj:JSON.stringify(ev),map:map,roles:roles,pr:M.edit?M.edit.pr:1}}
 function manLoad(m,r){var v={},kc={},E=r.rows.map(function(x,i){var u=r.map[x[8]],k=(u?'p_'+u:'x_'+i);kc[x[8]]=k;v[k]={pos:x[5]==='F'?String(x[0]):'',grid:x[3]?String(x[3]):'',pts:x[4]===computePts(x[0],x[5])?'':String(x[4]),st:x[5]};return {k:k,uid:u||null,name:u&&m.by[u]?m.by[u].name:x[1],team:x[2]}});
   var c=(r.ev.coll||[]).slice(0,2).map(function(q){return [kc[q[0]]||'',kc[q[1]]||'']});while(c.length<2)c.push(['','']);
-  S.man={track:r.trackId,fl:r.ev.fl?(kc[r.ev.fl[0]]||''):'',coll:c,v:v,edit:{id:r.id,at:r.at,sn:r.sn||1,entries:E}}}
+  S.man={track:r.trackId,fl:r.ev.fl?(kc[r.ev.fl[0]]||''):'',coll:c,v:v,edit:{id:r.id,at:r.at,sn:r.sn||1,roles:r.roles||{},pr:r.pr||0,entries:E}}}
 function showMeet(){var e=$('#reunion');if(e)e.scrollIntoView()}
 function sesionCard(){return window.fbSession?'<section class="card"><h4>Sesión</h4><p class="muted" style="margin-bottom:10px">Conectado como '+esc(window.fbSession.email)+'</p><button class="btn ghost" type="button" data-act="fbout">Cerrar sesión</button></section>':''}
+/* ---- copia de seguridad ---- */
+var COPY_COLS=['league','players','seats','races','press','rivalries','meetings','moves'];
+var COPY_FAIL='No se ha podido leer toda la liga. Revisa tu conexión e inténtalo de nuevo.';
+function backupCard(){var R=S.rest,dis=S.db&&!S.busy?'':' disabled',w=canWrite()&&!S.busy?'':' disabled',arm=S.delArm==='restore';
+  var h='<section class="card" id="copia"><h4>Copia de seguridad</h4>';
+  if(S.league)h+='<p class="muted" style="margin-bottom:12px">Descarga un archivo con todos los datos de la liga: pilotos, equipos, carreras, prensa, rivalidades, reuniones y fichajes. Haz una después de cada carrera y guárdala en un lugar seguro.</p><button class="btn" type="button" data-act="backup"'+dis+'>Descargar copia</button>';
+  h+='<label class="fld" style="margin-top:16px"><span>Restaurar una copia</span><input id="rest-file" type="file" accept=".json,application/json"'+w+'></label>';
+  if(R){var row=function(t,a,b){return '<tr><td>'+t+'</td><td class="n">'+esc(a)+'</td><td class="n">'+esc(b)+'</td></tr>'},lg=function(d){return d.league.main?d.league.main.name:'—'},se=function(d){return d.league.main?d.league.main.season:'—'},n=function(d,c){return Object.keys(d[c]).length};
+    h+='<p style="margin-top:14px"><b>Copia del '+esc(R.when)+'</b></p><div class="tw"><table class="compact"><thead><tr><th></th><th class="n">Ahora</th><th class="n">Copia</th></tr></thead><tbody>'
+     +row('Campeonato',lg(R.cur),lg(R.data))+row('Temporada',se(R.cur),se(R.data))+row('Pilotos',n(R.cur,'players'),n(R.data,'players'))+row('Con equipo',n(R.cur,'seats'),n(R.data,'seats'))+row('Carreras',n(R.cur,'races'),n(R.data,'races'))+row('Respuestas a la prensa',n(R.cur,'press'),n(R.data,'press'))+row('Rivalidades',n(R.cur,'rivalries'),n(R.data,'rivalries'))+row('Reuniones y fichajes',n(R.cur,'meetings')+n(R.cur,'moves'),n(R.data,'meetings')+n(R.data,'moves'))+'</tbody></table></div>'
+     +(copyOps(R.cur,R.data).length?'<div class="note warn" style="margin-top:12px"><b>Se sustituirán todos los datos actuales, para todos los jugadores.</b> Se perderá lo que se haya hecho después de esta copia.'+(R.cur.league.main?' Antes de empezar se descargará otra copia con los datos de ahora.':'')+' Avisa a los demás para que no usen la web mientras tanto.</div><div class="btns" style="margin-top:12px"><button class="btn'+(arm?' danger':'')+'" type="button" data-act="restore"'+w+'>'+(arm?'Confirmar: sustituir los datos':'Restaurar esta copia')+'</button><button class="btn ghost" type="button" data-act="restcancel"'+dis+'>Cancelar</button></div>'
+      :'<div class="note" style="margin-top:12px">Los datos actuales ya son iguales a los de esta copia. No hay nada que restaurar.</div><div class="btns" style="margin-top:12px"><button class="btn ghost" type="button" data-act="restcancel">Cerrar</button></div>')}
+  return h+'</section>'}
+function saveCopy(data,prefix){var d=new Date(),z=function(n){return (n<10?'0':'')+n},day=d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes());
+  var url=URL.createObjectURL(new Blob([JSON.stringify({app:'radio-paddock',version:1,date:d.toISOString(),data:data},null,1)],{type:'application/json'})),a=document.createElement('a');
+  a.href=url;a.download=prefix+'-'+slug((data.league.main||{}).name||'liga')+'-'+day+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000)}
+async function readLeague(){try{return await S.db.readAll(COPY_COLS)}catch(e){throw new Error(COPY_FAIL)}}
+async function backup(){
+  if(!S.db||S.busy)return;S.busy=true;render();
+  try{var data=await readLeague();if(!data.league.main)throw new Error('No hay ninguna liga que copiar.');
+    saveCopy(data,'copia');
+    var nr=Object.keys(data.races).length,np=Object.keys(data.players).length;
+    flash('Copia creada con '+np+' '+plural(np,'piloto','pilotos')+' y '+nr+' '+plural(nr,'carrera','carreras')+'. Búscala en tus descargas.')}
+  finally{S.busy=false;render()}}
+/* Comprueba el archivo entero antes de tocar nada. */
+function parseCopy(txt){var bad=function(t){throw new Error('No se puede usar este archivo: '+t)},isO=function(x){return !!x&&typeof x==='object'&&!Array.isArray(x)},j;
+  try{j=JSON.parse(txt)}catch(e){bad('no es una copia válida o está incompleta.')}
+  if(!isO(j)||j.app!=='radio-paddock'||!isO(j.data))bad('no es una copia de esta web.');
+  if(j.version!==1)bad('es de otra versión de la web.');
+  var out={};COPY_COLS.forEach(function(c){if(!isO(j.data[c]))bad('le faltan datos.');out[c]={};
+    Object.keys(j.data[c]).forEach(function(id){if(!id||id.length>300||id.indexOf('/')>=0||id==='.'||id==='..'||/^__.*__$/.test(id)||!isO(j.data[c][id]))bad('tiene datos dañados.');out[c][id]=j.data[c][id]})});
+  if(!out.league.main||typeof out.league.main.name!=='string'||!out.league.main.seed)bad('no contiene ningún campeonato.');
+  Object.keys(out.races).forEach(function(id){var r=normChampRace(out.races[id],id);if(!r.rows.length||!r.rows.every(Array.isArray)||!isO(r.map))bad('tiene una carrera dañada.')});
+  var d=new Date(j.date);return {data:out,when:isNaN(d)?'fecha desconocida':d.toLocaleString('es-ES',{dateStyle:'long',timeStyle:'short'})}}
+function stable(x){return JSON.stringify(x,function(k,v){if(v&&typeof v==='object'&&!Array.isArray(v)){var o={};Object.keys(v).sort().forEach(function(q){o[q]=v[q]});return o}return v})}
+/* Solo lo que cambia. Primero se escribe y al final se borra lo que sobra. */
+function copyOps(cur,next){var set=[],del=[];COPY_COLS.forEach(function(c){
+  Object.keys(next[c]).forEach(function(id){if(!cur[c][id]||stable(cur[c][id])!==stable(next[c][id]))set.push({path:c+'/'+id,data:next[c][id]})});
+  Object.keys(cur[c]).forEach(function(id){if(!next[c][id])del.push({path:c+'/'+id,data:null})})});return set.concat(del)}
+async function pickCopy(f){S.rest=null;S.delArm=null;if(!f||!S.db||S.busy){render();return}
+  S.busy=true;try{if(f.size>30e6)throw new Error('Ese archivo es demasiado grande para ser una copia de la liga.');
+    var c=parseCopy(await f.text());c.cur=await readLeague();S.rest=c}
+  finally{S.busy=false;render()}}
+async function restore(){var R=S.rest;if(!R||S.busy||!canWrite())return;
+  if(S.delArm!=='restore'){S.delArm='restore';render();return}
+  S.delArm=null;S.busy=true;render();
+  try{var cur=await readLeague(),now;if(cur.league.main)saveCopy(cur,'antes-de-restaurar');
+    try{await S.db.writeAll(copyOps(cur,R.data));now=await readLeague()}
+    catch(e){throw new Error('La restauración se ha interrumpido y puede haber quedado a medias. Conserva el archivo y vuelve a pulsar Restaurar: seguirá con lo que falte.')}
+    if(copyOps(now,R.data).length)throw new Error('Alguien ha cambiado datos durante la restauración. Vuelve a pulsar Restaurar para terminarla.');
+    S.rest=null;S.man=null;S.meet=null;flash('Copia restaurada. La liga vuelve a estar como el '+R.when+'.')}
+  finally{S.busy=false;render()}}
 function viewGestion(m){var L=S.league,dis=S.db?'':' disabled',h='',w=canWrite()?'':' disabled';
   h+='<section class="card"><h4>'+(L?'Campeonato':'Crear el campeonato')+'</h4><form id="league-form" autocomplete="off"><label class="fld"><span>Nombre</span><input id="l-name" type="text" maxlength="40" required value="'+esc(L?L.name:'')+'" placeholder="Copa de los sábados"></label>'
    +'<label class="fld"><span>Temporada</span><input id="l-season" type="number" inputmode="numeric" min="1950" max="2100" value="'+esc(L?L.season:2025)+'"></label><label class="fld"><span>Carreras de la temporada</span><input id="l-nr" type="number" inputmode="numeric" min="4" max="40" value="'+seasonLen(L)+'"></label><p class="muted">El mercado de fichajes se abre a la mitad y al terminar la última.</p><div class="btns"><button class="btn" type="submit"'+dis+'>'+(L?'Guardar':'Crear campeonato')+'</button></div></form></section>';
-  if(!L)return h+'<p class="muted">Cuando exista el campeonato podréis añadir resultados desde aquí.</p>'+sesionCard();
+  if(!L)return h+'<p class="muted">Cuando exista el campeonato podréis añadir resultados desde aquí.</p>'+backupCard()+sesionCard();
   h+=readOnly();
-  if(S.races.length>=seasonLen(m.L)){var an=S.delArm==='newseason';h+='<section class="card"><h4>Temporada completa</h4><p>Se han corrido las '+seasonLen(m.L)+' carreras. Cuando todos hayan decidido su equipo con su representante, inicia la siguiente: la clasificación y los medidores empiezan de cero, y esta temporada queda guardada en Campeonato.</p><div class="btns" style="margin-top:12px"><button class="btn'+(an?' danger':'')+'" type="button" data-act="newseason"'+w+'>'+(an?'Confirmar: iniciar temporada '+((+m.L.season||0)+1):'Iniciar nueva temporada')+'</button></div></section>'}
+  if(S.races.length>=seasonLen(m.L)){var an=S.delArm==='newseason';h+='<section class="card"><h4>Temporada completa</h4><p>Se han corrido las '+seasonLen(m.L)+' carreras. Cuando todos hayan decidido su equipo con su representante, inicia la siguiente: la clasificación y los medidores empiezan de cero, las rivalidades declaradas ya están cerradas y esta temporada queda guardada en Campeonato.</p>'+(firedPending(m).length?'<div class="note warn" style="margin-top:12px"><b>Con despido y sin equipo nuevo: '+esc(listEs(firedPending(m).map(function(p){return p.name})))+'.</b> Si inicias la temporada ahora, perderán su asiento y tendrán que elegir entre nuevas ofertas.</div>':'')+'<div class="btns" style="margin-top:12px"><button class="btn'+(an?' danger':'')+'" type="button" data-act="newseason"'+w+'>'+(an?'Confirmar: iniciar temporada '+((+m.L.season||0)+1):'Iniciar nueva temporada')+'</button></div></section>'}
   h+=manForm(m);
   h+='<details class="card"><summary>Parrilla de pilotos reales</summary><form id="grid-form" autocomplete="off"><p class="muted" style="margin-bottom:10px">Los jugadores ocupan los asientos de estos pilotos. Cambia un nombre si tu juego tiene otra alineación.</p><div class="cmap">'
    +[0,1,2,3,4,5,6,7,8,9].map(function(t){return '<div class="gteam"><b class="lbl" style="color:var(--ink)">'+dot(t)+esc(teamName(t))+'</b><label class="fld"><span>Asiento 1</span><input id="g-'+t+'-0" type="text" maxlength="30" value="'+esc(m.realOf(t,1))+'"'+w+'></label><label class="fld"><span>Asiento 2</span><input id="g-'+t+'-1" type="text" maxlength="30" value="'+esc(m.realOf(t,2))+'"'+w+'></label></div>'}).join('')
    +'</div><div class="btns" style="margin-top:12px"><button class="btn" type="submit"'+w+'>Guardar parrilla</button><button class="btn ghost" type="button" data-act="gridreset"'+w+'>Restaurar la de 2025</button></div></form></details>';
   var rs=S.races.map(function(r,i){var arm=S.delArm===r.id;return '<tr><td class="n">'+(i+1)+'</td><td>'+esc(trackName(r.trackId))+'</td><td class="n">'+r.rows.length+'</td><td class="n">'+(r.src==='manual'?'<button class="btn sm ghost" type="button" data-act="editrace" data-id="'+esc(r.id)+'"'+w+'>Editar</button> ':'')+'<button class="btn sm '+(arm?'danger':'ghost')+'" type="button" data-act="delrace" data-id="'+esc(r.id)+'"'+w+'>'+(arm?'Confirmar':'Borrar')+'</button></td></tr>'}).join('');
   h+='<section class="card"><h4>Carreras guardadas</h4><div class="tw"><table class="compact"><thead><tr><th class="n">R</th><th>Circuito</th><th class="n">Pilotos</th><th></th></tr></thead><tbody>'+(rs||'<tr><td colspan="4" class="muted">Ninguna todavía.</td></tr>')+'</tbody></table></div></section>';
+  h+=backupCard();
   h+=sesionCard();
   var ps=m.players.map(function(p){var s=m.seatOf[p.uid],a1=S.delArm==='seat:'+p.uid,a2=S.delArm==='pl:'+p.uid;
     return '<tr><td>'+esc(p.name)+'</td><td>'+(s?dot(s.team)+esc(teamName(s.team)):'<span class="muted">sin equipo</span>')+'</td><td class="n">'+(s?'<button class="btn sm '+(a1?'danger':'ghost')+'" type="button" data-act="freeseat" data-uid="'+esc(p.uid)+'"'+w+'>'+(a1?'Confirmar':'Liberar')+'</button> ':'')
     +'<button class="btn sm '+(a2?'danger':'ghost')+'" type="button" data-act="delplayer" data-uid="'+esc(p.uid)+'"'+w+'>'+(a2?'Confirmar':'Borrar')+'</button></td></tr>'}).join('');
   h+='<section class="card"><h4>Pilotos y asientos</h4><div class="tw"><table class="compact"><thead><tr><th>Piloto</th><th>Equipo</th><th></th></tr></thead><tbody>'+(ps||'<tr><td colspan="3" class="muted">Nadie se ha apuntado.</td></tr>')+'</tbody></table></div></section>';
   return h}
-var VIEWS={portada:viewPortada,noticias:viewNoticias,campeonato:viewCampeonato,parrilla:viewParrilla,piloto:viewPiloto,agente:viewAgente,gestion:viewGestion};
+var VIEWS={portada:viewPortada,noticias:viewNoticias,campeonato:viewCampeonato,piloto:viewPiloto,agente:viewAgente,gestion:viewGestion};
 
 /* ---- render ---- */
 function ready(){return S.noDb||S.slow||(S.loaded.l&&S.loaded.p&&S.loaded.s&&S.loaded.r)}
@@ -1247,6 +1745,13 @@ window.addEventListener('hashchange',route);
 
 /* ---- escritura ---- */
 function rd(id,def){var e=$('#'+id),v=e?parseInt(e.value,10):NaN;return isNaN(v)?def:v}
+function firedNow(m,uid){var R=roleNow(m,uid);return !!(R&&R.fired)}
+/* Despedidos que aún no han elegido equipo en la ventana de mercado abierta. */
+function firedPending(m){var w=winOf(m);return w.open?m.players.filter(function(p){return firedNow(m,p.uid)&&!S.moves[moveId(m,p.uid,w)]}):[]}
+/* Deja libre el asiento. Si era un despido, recuerda el equipo y prepara ofertas de los demás. */
+async function releaseSeat(m,uid){var s=m.seatOf[uid],p=m.by[uid];if(!s)return;var f=firedNow(m,uid);
+  if(f&&p)await S.db.doc('players/'+uid).update({fired:s.team,offers:genOffers(p.p||{},m.L.seed,uid,100+m.rp.rounds.length,teamsFull(m.teamSeats,s.team))});
+  await S.db.doc('seats/'+s.id).delete()}
 async function claimSeat(team,uid,role,only){
   if(S.db.transact){for(var k=1;k<=2;k++){if(only&&k!==only)continue;
     var res=await S.db.transact('seats/'+team+'-'+k,function(d){if(d&&d.uid===uid)return {done:true};if(!d||!d.uid)return {done:true,write:{team:team,n:k,uid:uid,role:role||'tit',at:Date.now()}};return {done:false}});
@@ -1272,31 +1777,39 @@ async function act(e){var t=e.target.closest('[data-act]');if(!t||t.disabled)ret
     await S.db.doc('players/'+S.uid).set({uid:S.uid,name:v.name.trim().slice(0,24),num:parseInt(v.num,10),nat:v.nat,bio:v.bio.trim().slice(0,140),p:p,offers:offers,rev:0,at:Date.now()});
     S.ob=null;flash('Piloto creado. Estas son tus ofertas.');location.hash='#piloto';bump();render()}
   else if(a==='sign'){if(m.seatOf[S.uid])throw new Error('Ya tienes equipo. Rescinde el contrato antes de firmar otro.');
-    var team=+t.dataset.team;if(tierOf(team)===1)throw new Error('Los equipos grandes solo fichan a través de tu representante.');var n=await claimSeat(team,S.uid,t.dataset.role,+t.dataset.n||0);if(!n)throw new Error('Ese asiento ya está ocupado. Elige otro o pide otras ofertas.');flash('Contrato firmado con '+teamName(team)+'.')}
+    var team=+t.dataset.team;if(tierOf(team)===1)throw new Error('Los equipos grandes solo fichan a través de tu representante.');if(m.me&&m.me.fired===team)throw new Error('Ese equipo te despidió. Elige otro.');var n=await claimSeat(team,S.uid,t.dataset.role,+t.dataset.n||0);if(!n)throw new Error('Ese asiento ya está ocupado. Elige otro o pide otras ofertas.');if(m.me&&m.me.fired!=null)await S.db.doc('players/'+S.uid).update({fired:null});flash('Contrato firmado con '+teamName(team)+'.')}
   else if(a==='answer'){var qid=t.dataset.qid,idx=+t.dataset.idx;if(!m.me||S.press[qid]||S.busy)return;
     var lr=m.rp.rounds[m.rp.rounds.length-1],lp=lr&&lr.P.filter(function(p){return p.uid===S.uid})[0],qq=lp&&lp.q.filter(function(q){return q.id===qid})[0];
     if(!qq||!qq.opts[idx])throw new Error('Esa pregunta ya no está abierta.');
-    var dd={race:lr.race.id,uid:S.uid,k:+t.dataset.k,idx:idx,at:Date.now()};S.busy=true;S.press[qid]=dd;bump();render();
+    var dd={race:lr.race.id,uid:S.uid,k:+t.dataset.k,q:qq.vi,idx:idx,at:Date.now()};S.busy=true;S.press[qid]=dd;bump();render();
     try{await S.db.doc('press/'+qid).set(dd)}catch(e1){delete S.press[qid];bump();render();throw e1}finally{S.busy=false}}
   else if(a==='rivnew'||a==='rivback'){var v=a==='rivback'?t.dataset.uid:($('#rv-target')||{}).value;if(!v)throw new Error('Elige a quién quieres retar.');if(!m.me)return;
-    if(m.rp.riv.filter(function(x){return x.a===S.uid}).length>=3)throw new Error('Ya tienes tres rivalidades. Termina una para declarar otra.');
+    if(S.races.length>=seasonLen(m.L))throw new Error('La temporada ha terminado. Podrás declarar rivalidades cuando empiece la siguiente.');
+    if(m.rp.riv.filter(function(x){return x.a===S.uid&&!x.closed}).length>=3)throw new Error('Ya tienes tres rivalidades. Termina una para declarar otra.');
     if(isAi(v)){if(!m.aiPool.some(function(p){return 'ai:'+p.name===v}))throw new Error('Ese piloto ya no está en la parrilla.')}else if(!m.by[v]||v===S.uid)throw new Error('Ese piloto no existe.');
-    var rid=S.uid+'-'+(isAi(v)?'ai_'+slug(v.slice(3)):v);if(S.rivs[rid])throw new Error('Ya tienes esa rivalidad.');
+    var rid=S.uid+'-'+(isAi(v)?'ai_'+slug(v.slice(3)):v);if(m.rp.riv.some(function(x){return x.a===S.uid&&x.t===v&&!x.closed}))throw new Error('Ya tienes esa rivalidad.');
+    /* las terminadas se conservan, así que una nueva contra el mismo rival necesita otro nombre */
+    var rb=rid,ri=2;while(S.rivs[rid])rid=rb+'-'+(ri++);
     await S.db.doc('rivalries/'+rid).set({a:S.uid,t:v,at:Date.now(),n0:S.races.length,sn:m.sn});flash('Rivalidad declarada contra '+eName(m,v)+'. Cuenta desde la próxima carrera.')}
-  else if(a==='rivend'){var rv=t.dataset.id,rk2='rv:'+rv,rd0=S.rivs[rv];if(!rd0||(rd0.a!==S.uid&&rd0.t!==S.uid))return;if(S.delArm!==rk2){S.delArm=rk2;render();return}S.delArm=null;await S.db.doc('rivalries/'+rv).delete();flash('Rivalidad terminada.')}
+  else if(a==='rivend'){var rv=t.dataset.id,rk2='rv:'+rv,rd0=S.rivs[rv];if(!rd0||rd0.n1!=null||(rd0.a!==S.uid&&rd0.t!==S.uid))return;if(S.delArm!==rk2){S.delArm=rk2;render();return}S.delArm=null;
+    if((+rd0.n0||0)>=S.races.length)await S.db.doc('rivalries/'+rv).delete();else await S.db.doc('rivalries/'+rv).update({n1:S.races.length});flash('Rivalidad terminada.')}
+  else if(a==='backup')await backup();
+  else if(a==='restore')await restore();
+  else if(a==='restcancel'){S.rest=null;S.delArm=null;render()}
   else if(a==='fbout'){if(window.fbSession)await window.fbSession.signOut()}
   else if(a==='gridreset'){if(!m.L)return;var gr={};for(var q2=0;q2<=9;q2++)gr[q2]=REAL_GRID[q2].slice();await S.db.doc('league/main').update({grid:gr});flash('Parrilla de 2025 restaurada.')}
-  else if(a==='unsign'){var s=m.seatOf[S.uid];if(!s)return;if(S.delArm!=='unsign'){S.delArm='unsign';render();return}S.delArm=null;await S.db.doc('seats/'+s.id).delete();flash('Contrato rescindido.')}
+  else if(a==='unsign'){var s=m.seatOf[S.uid];if(!s)return;if(!winOf(m).open)throw new Error('Solo puedes rescindir con el mercado abierto.');if(S.delArm!=='unsign'){S.delArm='unsign';render();return}S.delArm=null;var wf=firedNow(m,S.uid);await releaseSeat(m,S.uid);flash(wf?'Has dejado el equipo. Elige entre estas ofertas.':'Contrato rescindido.');if(wf&&S.tab!=='piloto')location.hash='#piloto'}
   else if(a==='renew'){var me=m.me;if(!me)return;var rev=(me.rev||0)+1;if(rev>6)throw new Error('Ya has pedido muchas ofertas. Espera a que cambie la parrilla.');
-    var no=genOffers(me.p||{},m.L.seed,S.uid,rev,teamsFull(m.teamSeats));await S.db.doc('players/'+S.uid).update({offers:no,rev:rev});flash('Ofertas nuevas.')}
+    var no=genOffers(me.p||{},m.L.seed,S.uid,rev,teamsFull(m.teamSeats,me.fired));await S.db.doc('players/'+S.uid).update({offers:no,rev:rev});flash('Ofertas nuevas.')}
   else if(a==='manclear'){S.man=null;render()}
   else if(a==='editrace'){var er3=S.races.filter(function(r){return r.id===t.dataset.id})[0];if(!er3)return;manLoad(m,er3);render();$('#man-card').scrollIntoView()}
   else if(a==='newseason'){if(S.races.length<seasonLen(m.L))return;if(S.delArm!=='newseason'){S.delArm='newseason';render();return}S.delArm=null;
+    var fp=firedPending(m);for(var fi=0;fi<fp.length;fi++)await releaseSeat(m,fp[fi].uid);
     await S.db.doc('league/main').update({season:(+m.L.season||2025)+1,sn:m.sn+1,nextN:0,nextId:null});S.man=null;S.meet=null;flash('Nueva temporada en marcha.')}
   else if(a==='meetopen'){S.meet=t.dataset.id;render();showMeet()}
   else if(a==='meetclose'){S.meet=null;render()}
   else if(a==='meetnew'){if(S.busy||!m.me)return;var mt=+t.dataset.team,wn=winOf(m),mid=meetId(m,S.uid,wn,mt),iv=mkOf(m,S.uid).I[mt];
-    if(S.moves[moveId(m,S.uid,wn)])throw new Error('Ya has tomado tu decisión en este mercado.');if(!(iv>=INT_MEET)||!targetSeat(m,mt))throw new Error('Ese equipo ya no quiere reunirse.');
+    if(S.moves[moveId(m,S.uid,wn)])throw new Error('Ya has tomado tu decisión en este mercado.');if(!(iv>=INT_MEET)||!targetSeat(m,mt)||m.me.fired===mt)throw new Error('Ese equipo ya no quiere reunirse.');
     if(myMeets(m,S.uid,wn).length>=MAX_MEET)throw new Error('Ya has tenido tres reuniones en esta mitad de temporada.');
     if(!S.meets[mid]){var md={id:mid,uid:S.uid,team:mt,sn:m.sn,per:wn.per,int:iv,ans:[],at:Date.now()};S.busy=true;
       try{await S.db.doc('meetings/'+mid).set(md);if(!S.meets[mid])S.meets[mid]=md}finally{S.busy=false}}
@@ -1304,6 +1817,7 @@ async function act(e){var t=e.target.closest('[data-act]');if(!t||t.disabled)ret
   else if(a==='meetans'){var dm=S.meets[t.dataset.id];if(!dm||S.busy||dm.uid!==S.uid)return;var oa=dm.ans||[];if(oa.length!==+t.dataset.step||oa.length>=MSTEPS)return;
     var na=oa.concat([+t.dataset.idx]);S.busy=true;S.meets[dm.id]=Object.assign({},dm,{ans:na});bump();render();
     try{await S.db.doc('meetings/'+dm.id).update({ans:na})}catch(e2){S.meets[dm.id]=dm;bump();render();throw e2}finally{S.busy=false}}
+  else if((a==='stay')&&firedNow(m,S.uid)){throw new Error('Tu equipo te ha despedido. Tienes que fichar por otro.')}
   else if(a==='move'||a==='stay'){var w2=winOf(m),mvid=moveId(m,S.uid,w2),cs=m.seatOf[S.uid],to=a==='stay'?(cs?cs.team:-1):+t.dataset.team,ak=a==='stay'?'stay':'mv:'+to;
     if(!w2.open)throw new Error('El mercado está cerrado.');if(S.moves[mvid])throw new Error('Ya has tomado tu decisión en este mercado.');if(to<0||S.busy)return;
     if(S.delArm!==ak){S.delArm=ak;render();return}S.delArm=null;
@@ -1311,10 +1825,10 @@ async function act(e){var t=e.target.closest('[data-act]');if(!t||t.disabled)ret
     try{if(a==='stay'){mv.stay=true;await S.db.doc('moves/'+mvid).set(mv);flash('Sigues en '+teamName(to)+'.')}
       else{var dmv=S.meets[meetId(m,S.uid,w2,to)],rmv=dmv&&playMeet(m,dmv);if(!rmv||!rmv.done||!rmv.res.ok)throw new Error('No tienes una oferta de ese equipo.');
         var ts=targetSeat(m,to);if(!ts)throw new Error('Ya no les queda ningún asiento libre.');mv.real=ts.name;mv.role=rmv.res.role;
-        await S.db.moveSeat({uid:S.uid,from:cs?'seats/'+cs.id:null,to:'seats/'+to+'-'+ts.n,seat:{team:to,n:ts.n,uid:S.uid,role:rmv.res.role,at:mv.at,mv:mvid},move:'moves/'+mvid,moveDoc:mv});S.meet=null;flash('¡Fichaje cerrado! Ahora corres para '+teamName(to)+'.')}}
+        await S.db.moveSeat({uid:S.uid,from:cs?'seats/'+cs.id:null,to:'seats/'+to+'-'+ts.n,seat:{team:to,n:ts.n,uid:S.uid,role:rmv.res.role,at:mv.at,mv:mvid},move:'moves/'+mvid,moveDoc:mv});S.meet=null;if(m.me.fired!=null)await S.db.doc('players/'+S.uid).update({fired:null});flash('¡Fichaje cerrado! Ahora corres para '+teamName(to)+'.')}}
     finally{S.busy=false;render()}}
   else if(a==='delrace'){var id=t.dataset.id;if(S.delArm!==id){S.delArm=id;render();return}S.delArm=null;await S.db.doc('races/'+id).delete();flash('Carrera borrada.')}
-  else if(a==='freeseat'){var u=t.dataset.uid,k='seat:'+u;if(S.delArm!==k){S.delArm=k;render();return}S.delArm=null;var ss=m.seatOf[u];if(ss)await S.db.doc('seats/'+ss.id).delete();flash('Asiento liberado.')}
+  else if(a==='freeseat'){var u=t.dataset.uid,k='seat:'+u;if(S.delArm!==k){S.delArm=k;render();return}S.delArm=null;await releaseSeat(m,u);flash('Asiento liberado.')}
   else if(a==='delplayer'){var u2=t.dataset.uid,k2='pl:'+u2;if(S.delArm!==k2){S.delArm=k2;render();return}S.delArm=null;var s2=m.seatOf[u2];if(s2)await S.db.doc('seats/'+s2.id).delete();
     for(var rid2 in S.rivs){if(S.rivs[rid2].a===u2||S.rivs[rid2].t===u2)await S.db.doc('rivalries/'+rid2).delete()}
     for(var mi in S.meets){if(S.meets[mi].uid===u2)await S.db.doc('meetings/'+mi).delete()}
@@ -1328,7 +1842,8 @@ function setOb(t){var k=t.dataset.ob,o=S.ob;if(!o)return;
 document.addEventListener('input',function(e){var t=e.target;if(t.dataset&&(t.dataset.man||t.dataset.mg))manSet(t);if(t.dataset&&t.dataset.ob&&t.type!=='radio'&&t.type!=='checkbox')setOb(t)});
 document.addEventListener('change',async function(e){var t=e.target;
   try{
-  if(t.dataset&&t.dataset.ob){setOb(t)}
+  if(t.id==='rest-file')await pickCopy(t.files&&t.files[0]);
+  else if(t.dataset&&t.dataset.ob){setOb(t)}
   else if(t.dataset&&(t.dataset.man||t.dataset.mg))manSet(t)
   else if(t.id==='nextSel'&&canWrite()){var n=getModel().rp.pv.n;await S.db.doc('league/main').update({nextN:n,nextId:+t.value})}
   }catch(err){flash(err&&err.message?err.message:'No se ha podido guardar.','warn')}});
@@ -1345,7 +1860,7 @@ document.addEventListener('submit',async function(e){e.preventDefault();var f=e.
   else if(f.id==='edit-form'){var nm=$('#ed-name').value.trim();if(!nm)throw new Error('El nombre no puede estar vacío.');var num=rd('ed-num',0);if(num<1||num>99)throw new Error('El número debe estar entre 1 y 99.');
     await S.db.doc('players/'+S.uid).update({name:nm.slice(0,24),num:num,bio:$('#ed-bio').value.trim().slice(0,140)});flash('Guardado.')}
   else if(f.id==='manual'){if(!canWrite())throw new Error('Necesitas acceso de escritura.');if(S.busy)return;
-    var rec=manBuild(m),ed=!!S.man.edit;S.busy=true;try{await S.db.doc('races/'+rec.id).set(rec)}finally{S.busy=false}
+    var rec=manBuild(m),ed=!!S.man.edit,fr=ed?[]:firedLeaving(m);S.busy=true;try{await S.db.doc('races/'+rec.id).set(rec);for(var fi=0;fi<fr.length;fi++)await releaseSeat(m,fr[fi].uid)}finally{S.busy=false}
     S.man=null;flash(ed?'Cambios guardados.':'Carrera guardada. Ya hay noticias nuevas.');location.hash='#portada'}
   }catch(err){flash(err&&err.message?err.message:'No se ha podido guardar.','warn')}});
 
